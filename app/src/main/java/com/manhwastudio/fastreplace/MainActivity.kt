@@ -1,480 +1,537 @@
 package com.manhwakings.fastreplace
 
-import androidx.compose.foundation.Image
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.ui.platform.LocalContext
-import androidx.annotation.OptIn
-import androidx.media3.common.MediaItem
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.transformer.EditedMediaItem
-import androidx.media3.transformer.ExportException
-import androidx.media3.transformer.ExportResult
-import androidx.media3.transformer.Transformer
-import android.media.MediaMetadataRetriever
-import android.graphics.BitmapFactory
-import androidx.compose.ui.graphics.asImageBitmap
-import java.io.File
-import java.util.Locale
-
 import android.content.ContentResolver
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.*
+import androidx.annotation.OptIn
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.*
-import androidx.compose.ui.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.*
+import java.io.BufferedOutputStream
+import java.io.File
 import java.net.URLDecoder
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
+private val Red = Color(0xFFE50920)
+private val Gold = Color(0xFFFFC64A)
+
+private data class Segment(
+    val number: Int,
+    val startMs: Long,
+    val endMs: Long
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { ManhwaStudioApp(contentResolver) }
+        setContent {
+            ManhwaStudioApp(contentResolver)
+        }
     }
 }
 
 @Composable
 fun ManhwaStudioApp(resolver: ContentResolver) {
     var screen by remember { mutableStateOf("home") }
+
     when (screen) {
-        "replace" -> FastReplaceApp(resolver) { screen = "home" }
-        "video" -> LongCutScreen { screen = "home" }
-        else -> MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFE50920), secondary = Color(0xFFFFC64A))) {
-            Scaffold(containerColor = Color(0xFF101010)) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        "replace" -> FastReplaceApp(resolver) {
+            screen = "home"
+        }
+
+        "video" -> LongCutScreen {
+            screen = "home"
+        }
+
+        else -> MaterialTheme(
+            colorScheme = darkColorScheme(
+                primary = Red,
+                secondary = Gold
+            )
+        ) {
+            Scaffold(
+                containerColor = Color(0xFF101010)
+            ) { padding ->
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Spacer(Modifier.height(28.dp))
-                    Text("MANHWA STUDIO", color = Color(0xFFE50920), fontSize = 30.sp, fontWeight = FontWeight.Black)
-                    Text("مساحة عمل متكاملة لإنتاج المانهوا", color = Color.LightGray)
+
+                    Text(
+                        "MANHWA STUDIO",
+                        color = Red,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Black
+                    )
+
+                    Text(
+                        "مساحة عمل متكاملة لإنتاج المانهوا",
+                        color = Color.LightGray
+                    )
+
                     Spacer(Modifier.height(18.dp))
-                    Button(onClick = { screen = "replace" }, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-                        Icon(Icons.Default.Collections, null); Spacer(Modifier.width(10.dp)); Text("استبدال صور KineMaster")
+
+                    Button(
+                        onClick = { screen = "replace" },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                    ) {
+                        Icon(Icons.Default.Collections, null)
+                        Spacer(Modifier.width(10.dp))
+                        Text("استبدال صور KineMaster")
                     }
-                    Button(onClick = { screen = "video" }, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-                        Icon(Icons.Default.Movie, null); Spacer(Modifier.width(10.dp)); Text("تقسيم الفيديوهات — LongCut Studio")
+
+                    Button(
+                        onClick = { screen = "video" },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                    ) {
+                        Icon(Icons.Default.Movie, null)
+                        Spacer(Modifier.width(10.dp))
+                        Text("تقسيم الفيديوهات — LongCut Studio")
                     }
-                    Text("الإصدار 0.3.0 — نسخة دمج أولية", color = Color.Gray, fontSize = 12.sp)
+
+                    Text(
+                        "الإصدار 0.3.0 — نسخة دمج أولية",
+                        color = Color.Gray,
+                        fontSize = 12.sp
+                    )
                 }
             }
         }
     }
 }
 
-data class AssetRef(val entry: String, val display: String)
-data class PickedImage(val uri: Uri, val name: String, val dateTaken: Long, val dateModified: Long)
+data class AssetRef(
+    val entry: String,
+    val display: String
+)
+
+data class PickedImage(
+    val uri: Uri,
+    val name: String,
+    val dateTaken: Long,
+    val dateModified: Long
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FastReplaceApp(resolver: ContentResolver, onBack: () -> Unit) {
+fun FastReplaceApp(
+    resolver: ContentResolver,
+    onBack: () -> Unit
+) {
     val scope = rememberCoroutineScope()
+
     var projectUri by remember { mutableStateOf<Uri?>(null) }
     var projectName by remember { mutableStateOf("") }
     var refs by remember { mutableStateOf<List<AssetRef>>(emptyList()) }
     var images by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
     var sortMode by remember { mutableStateOf("المعرض") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("اختر مشروع KineMaster ثم الصور الجديدة") }
-    var outputUri by remember { mutableStateOf<Uri?>(null) }
-    var projectBytes by remember { mutableStateOf<ByteArray?>(null) }
-
-    val projectPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            projectUri = uri
-            projectName = uri.lastPathSegment?.substringAfterLast('/') ?: "project.kine"
-            busy = true; status = "جارٍ فحص المشروع واستخراج الصور…"
-            scope.launch {
-                try {
-                    val result = withContext(Dispatchers.IO) { ProjectEngine.scan(resolver, uri) }
-                    refs = result.first; projectBytes = result.second
-                    status = "تم العثور على ${result.first.size} صورة مرتبطة بالمشروع. اختر الصور الجديدة."
-                } catch (e: Exception) { status = "تعذر قراءة المشروع: ${e.message}" }
-                busy = false
-            }
-        }
+    var status by remember {
+        mutableStateOf("اختر مشروع KineMaster ثم الصور الجديدة")
     }
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) {
-            scope.launch {
-                val loaded = withContext(Dispatchers.IO) { uris.map { uri ->
-                    var name = "image"
-                    var dateTaken = 0L
-                    var dateModified = 0L
-                    resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.MediaStore.Images.ImageColumns.DATE_TAKEN, android.provider.MediaStore.Images.ImageColumns.DATE_MODIFIED), null, null, null)?.use { c ->
-                        if (c.moveToFirst()) {
-                            val ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                            val ti = c.getColumnIndex(android.provider.MediaStore.Images.ImageColumns.DATE_TAKEN)
-                            val mi = c.getColumnIndex(android.provider.MediaStore.Images.ImageColumns.DATE_MODIFIED)
-                            if (ni >= 0) name = c.getString(ni) ?: "image"
-                            if (ti >= 0 && !c.isNull(ti)) dateTaken = c.getLong(ti)
-                            if (mi >= 0 && !c.isNull(mi)) dateModified = c.getLong(mi) * 1000L
+
+    val projectPicker =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null) {
+                projectUri = uri
+                projectName =
+                    uri.lastPathSegment?.substringAfterLast('/')
+                        ?: "project.kine"
+
+                busy = true
+                status = "جارٍ فحص المشروع واستخراج الصور…"
+
+                scope.launch {
+                    try {
+                        val result = withContext(Dispatchers.IO) {
+                            ProjectEngine.scan(resolver, uri)
                         }
+
+                        refs = result.first
+
+                        status =
+                            "تم العثور على ${result.first.size} صورة مرتبطة بالمشروع. اختر الصور الجديدة."
+                    } catch (e: Exception) {
+                        status = "تعذر قراءة المشروع: ${e.message}"
                     }
-                    PickedImage(uri, name, dateTaken, dateModified)
-                } }
-                images = loaded
-                status = "تم اختيار ${loaded.size} صورة. راجع ترتيبها قبل إنشاء المشروع."
-            }
-        }
-    }
-    val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null && projectUri != null) {
-            outputUri = uri; busy = true; status = "جارٍ إنشاء نسخة المشروع…"
-            scope.launch {
-                try {
-                    val targetRefs = refs.take(minOf(images.size, refs.size))
-                    val useImages = images.take(targetRefs.size)
-                    if (useImages.isEmpty()) error("اختر صوراً جديدة أولاً")
-                    withContext(Dispatchers.IO) { ProjectEngine.replace(resolver, projectUri!!, uri, targetRefs, useImages) }
-                    status = "اكتمل إنشاء نسخة جديدة. احتفظ بالأصل وافتح الملف الناتج في KineMaster للاختبار."
-                } catch (e: Exception) { status = "لم يكتمل الإنشاء: ${e.message}" }
-                busy = false
-            }
-        }
-    }
 
-    MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF7654A6), secondary = Color(0xFFB58A53))) {
-        Scaffold(topBar = { TopAppBar(title = { Text("KineMaster Fast Replace", fontWeight = FontWeight.Bold) }) }) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = onBack, enabled = !busy) { Text("العودة إلى الرئيسية") }
-                Text("استبدال الصور دفعة واحدة", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("مشروع جديد مع الحفاظ على الصوت والفيديو وبقية ملفات المشروع دون تغيير متعمد.", color = Color.DarkGray)
-                Button(onClick = { projectPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text(if (projectName.isBlank()) "1. اختر ملف مشروع .kine" else "المشروع: $projectName") }
-                if (refs.isNotEmpty()) {
-                    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
-                        Text("أصول الصور المكتشفة: ${refs.size}", fontWeight = FontWeight.Bold)
-                        Text("اختر أي عدد من الصور الجديدة؛ سيتم استبدال العدد نفسه من الصور الأصلية حسب ترتيب المشروع، مع الحفاظ على بقية الصور.")
-                        Text("الحد الأقصى للاستبدال: ${refs.size}")
-                    } }
-                    Button(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("2. اختر الصور الجديدة دفعة واحدة") }
-                    if (images.isNotEmpty()) {
-                        Text("الصور المختارة: ${images.size} — يمكنك ترتيبها قبل التصدير", fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                            OutlinedButton(onClick = { images = images.sortedBy { it.name.lowercase() }; sortMode = "الاسم تصاعدياً" }) { Text("حسب الاسم") }
-                            OutlinedButton(onClick = { images = images.sortedBy { if (it.dateTaken > 0) it.dateTaken else it.dateModified }; sortMode = "الأقدم أولاً" }) { Text("الأقدم أولاً") }
-                            OutlinedButton(onClick = { images = images.sortedByDescending { if (it.dateTaken > 0) it.dateTaken else it.dateModified }; sortMode = "الأحدث أولاً" }) { Text("الأحدث أولاً") }
-                            OutlinedButton(onClick = { images = images.reversed(); sortMode = "معكوس" }) { Text("عكس" ) }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("الترتيب: $sortMode", Modifier.weight(1f), fontSize = 12.sp, color = Color.Gray)
-                            TextButton(onClick = { images = emptyList(); sortMode = "المعرض" }) { Text("مسح الصور") }
-                        }
-                        val requiredCount = minOf(images.size, refs.size)
-                        Text("سيتم استبدال: $requiredCount من ${refs.size} صورة أصلية | الصور الزائدة: ${(images.size - refs.size).coerceAtLeast(0)}", fontWeight = FontWeight.SemiBold, color = if (images.size == requiredCount) Color(0xFF287A45) else Color(0xFF9A5B18))
-                        Text("الأقدم/الأحدث يعتمد على بيانات المعرض إن كانت متاحة؛ بعض الصور المنقولة لا تحتوي تاريخ التقاط.", fontSize = 11.sp, color = Color.Gray)
-                        LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 250.dp)) {
-                            itemsIndexed(images) { index, item ->
-                                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    AsyncImage(item.uri, null, Modifier.size(52.dp), contentScale = ContentScale.Crop)
-                                    Column(Modifier.weight(1f).padding(horizontal = 8.dp)) { Text("${index + 1}. ${item.name}", maxLines = 1); Text("${item.uri.lastPathSegment ?: ""}", fontSize = 10.sp, color = Color.Gray, maxLines = 1) }
-                                    IconButton(onClick = { if (index > 0) images = images.toMutableList().also { val a=it[index-1]; it[index-1]=it[index]; it[index]=a } }) { Icon(Icons.Default.KeyboardArrowUp, "رفع") }
-                                    IconButton(onClick = { if (index < images.lastIndex) images = images.toMutableList().also { val a=it[index+1]; it[index+1]=it[index]; it[index]=a } }) { Icon(Icons.Default.KeyboardArrowDown, "خفض") }
-                                    IconButton(onClick = { images = images.toMutableList().also { it.removeAt(index) } }) { Icon(Icons.Default.Close, "حذف من الاختيار") }
+                    busy = false
+                }
+            }
+        }
+
+    val imagePicker =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenMultipleDocuments()
+        ) { uris ->
+            if (uris.isNotEmpty()) {
+                scope.launch {
+                    val loaded = withContext(Dispatchers.IO) {
+                        uris.map { uri ->
+                            var name = "image"
+                            var dateTaken = 0L
+                            var dateModified = 0L
+
+                            resolver.query(
+                                uri,
+                                arrayOf(
+                                    android.provider.OpenableColumns.DISPLAY_NAME,
+                                    android.provider.MediaStore.Images.ImageColumns.DATE_TAKEN,
+                                    android.provider.MediaStore.Images.ImageColumns.DATE_MODIFIED
+                                ),
+                                null,
+                                null,
+                                null
+                            )?.use { c ->
+                                if (c.moveToFirst()) {
+                                    val ni = c.getColumnIndex(
+                                        android.provider.OpenableColumns.DISPLAY_NAME
+                                    )
+                                    val ti = c.getColumnIndex(
+                                        android.provider.MediaStore.Images.ImageColumns.DATE_TAKEN
+                                    )
+                                    val mi = c.getColumnIndex(
+                                        android.provider.MediaStore.Images.ImageColumns.DATE_MODIFIED
+                                    )
+
+                                    if (ni >= 0) {
+                                        name = c.getString(ni) ?: "image"
+                                    }
+
+                                    if (ti >= 0 && !c.isNull(ti)) {
+                                        dateTaken = c.getLong(ti)
+                                    }
+
+                                    if (mi >= 0 && !c.isNull(mi)) {
+                                        dateModified = c.getLong(mi) * 1000L
+                                    }
                                 }
                             }
+
+                            PickedImage(
+                                uri,
+                                name,
+                                dateTaken,
+                                dateModified
+                            )
                         }
                     }
-                    Button(onClick = { savePicker.launch(projectName.substringBeforeLast('.') + "_REPLACED.kine") }, modifier = Modifier.fillMaxWidth(), enabled = !busy && images.isNotEmpty()) { Icon(Icons.Default.Save, null); Spacer(Modifier.width(8.dp)); Text("3. إنشاء مشروع KineMaster جديد") }
-                    if (images.size > refs.size) Text("تنبيه: سيتم تجاهل ${images.size - refs.size} صورة زائدة.", color = Color(0xFF9A5B18), fontSize = 12.sp)
+
+                    images = loaded
+                    status =
+                        "تم اختيار ${loaded.size} صورة. راجع ترتيبها قبل إنشاء المشروع."
                 }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFF4F0F8))) { Text(status, Modifier.padding(12.dp)) }
-                Text("ملاحظة: هذه نسخة أولية. يجب اختبار الملف الناتج داخل KineMaster قبل الاعتماد عليه، لأن تنسيق المشروع خاص بالتطبيق وقد يختلف حسب الإصدار.", fontSize = 12.sp, color = Color.Gray)
             }
         }
-    }
-}
 
-object ProjectEngine {
-    private val imageExt = setOf("jpg", "jpeg", "png", "webp")
-    fun scan(resolver: ContentResolver, uri: Uri): Pair<List<AssetRef>, ByteArray> {
-        val tmp = File.createTempFile("km_scan", ".kine")
-        resolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
-        ZipFile(tmp).use { zip ->
-            val metas = zip.entries().asSequence().filter { it.name.endsWith(".kmproject", true) }.toList()
-            require(metas.size == 1) { "لم يتم العثور على ملف مشروع داخلي واحد" }
-            val bytes = zip.getInputStream(metas[0]).use { it.readBytes() }
-            val refs = Regex("kmm://path-rel/contents%2F([A-Za-z0-9%._() \\-]+)").findAll(String(bytes, Charsets.ISO_8859_1)).mapNotNull { m ->
-                val name = try { "contents/" + java.net.URLDecoder.decode(m.groupValues[1], "UTF-8") } catch (_: Exception) { return@mapNotNull null }
-                if (name.substringAfterLast('.', "").lowercase() in imageExt) name else null
-            }.distinct().map { AssetRef(it, it.substringAfterLast('/')) }.toList()
-            require(refs.isNotEmpty()) { "لم يتم العثور على صور مرتبطة بالخط الزمني" }
-            refs.forEach { require(zip.getEntry(it.entry) != null) { "ملف صورة مفقود: ${it.display}" } }
-            return refs to bytes
-        }
-    }
-    fun replace(resolver: ContentResolver, source: Uri, destination: Uri, targets: List<AssetRef>, replacements: List<PickedImage>) {
-        require(targets.size == replacements.size)
-        val temp = File.createTempFile("km_replace", ".kine")
-        resolver.openInputStream(source)!!.use { input -> temp.outputStream().use { input.copyTo(it) } }
-        val map = targets.mapIndexed { i, ref -> ref.entry to replacements[i].uri }.toMap()
-        ZipFile(temp).use { zip ->
-            resolver.openOutputStream(destination, "w")!!.use { raw -> ZipOutputStream(BufferedOutputStream(raw)).use { out ->
-                val entries = zip.entries()
-                val buffer = ByteArray(128 * 1024)
-                while (entries.hasMoreElements()) {
-                    val entry = entries.nextElement()
-                    val newEntry = ZipEntry(entry.name).apply { time = entry.time; comment = entry.comment }
-                    out.putNextEntry(newEntry)
-                    val replacementUri = map[entry.name]
-                    if (replacementUri != null) {
-                        resolver.openInputStream(replacementUri)!!.use { it.copyTo(out) }
-                    } else {
-                        zip.getInputStream(entry).use { input -> var n: Int; while (input.read(buffer).also { n = it } > 0) out.write(buffer, 0, n) }
+    val savePicker =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/octet-stream")
+        ) { uri ->
+            if (uri != null && projectUri != null) {
+                busy = true
+                status = "جارٍ إنشاء نسخة المشروع…"
+
+                scope.launch {
+                    try {
+                        val targetRefs = refs.take(
+                            minOf(images.size, refs.size)
+                        )
+
+                        val useImages = images.take(targetRefs.size)
+
+                        if (useImages.isEmpty()) {
+                            error("اختر صوراً جديدة أولاً")
+                        }
+
+                        withContext(Dispatchers.IO) {
+                            ProjectEngine.replace(
+                                resolver,
+                                projectUri!!,
+                                uri,
+                                targetRefs,
+                                useImages
+                            )
+                        }
+
+                        status =
+                            "اكتمل إنشاء نسخة جديدة. احتفظ بالأصل وافتح الملف الناتج في KineMaster للاختبار."
+                    } catch (e: Exception) {
+                        status = "لم يكتمل الإنشاء: ${e.message}"
                     }
-                    out.closeEntry()
-                }
-            } }
-        }
-        temp.delete()
-    }
-}
 
-
-@OptIn(UnstableApi::class)
-@Composable
-private fun LongCutScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    var videoUri by remember { mutableStateOf<Uri?>(null) }
-    var videoName by remember { mutableStateOf("لم يتم اختيار فيديو بعد") }
-    var durationMs by remember { mutableStateOf(0L) }
-    var splitMinutes by remember { mutableStateOf("1") }
-    var splitSeconds by remember { mutableStateOf("0") }
-    var segments by remember { mutableStateOf<List<Segment>>(emptyList()) }
-    var status by remember { mutableStateOf("اختر فيديو للبدء") }
-    var exporting by remember { mutableStateOf(false) }
-    var exportIndex by remember { mutableIntStateOf(0) }
-    var exportTotal by remember { mutableIntStateOf(0) }
-    var backgroundMode by remember { mutableStateOf("قالب Manhwa Kings") }
-    var backgroundUri by remember { mutableStateOf<Uri?>(null) }
-
-    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            videoUri = uri
-            val retriever = MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(context, uri)
-                durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                videoName = uri.lastPathSegment ?: "video"
-                segments = emptyList()
-                status = "تم تحميل الفيديو — المدة ${formatTime(durationMs)}"
-            } catch (e: Exception) {
-                status = "تعذر قراءة الفيديو: ${e.message}"
-            } finally { retriever.release() }
-        }
-    }
-
-    val pickBackground = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            backgroundUri = uri
-            backgroundMode = "خلفية مخصصة"
-            status = "تم اختيار الخلفية المخصصة. ستظهر في المعاينة."
-        }
-    }
-
-    val bgBitmap = remember(backgroundUri) {
-        if (backgroundUri == null) {
-            context.assets.open("manhwa_kings_background.png").use {
-                BitmapFactory.decodeStream(it)?.asImageBitmap()
-            }
-        } else {
-            context.contentResolver.openInputStream(backgroundUri!!)?.use {
-                BitmapFactory.decodeStream(it)?.asImageBitmap()
-            }
-        }
-    }
-
-    fun createPlan() {
-        val mins = splitMinutes.toLongOrNull() ?: 0L
-        val secs = splitSeconds.toLongOrNull() ?: 0L
-        val chunk = (mins * 60 + secs) * 1000L
-        if (videoUri == null) { status = "اختر الفيديو أولاً"; return }
-        if (chunk <= 0 || durationMs <= 0) { status = "أدخل مدة تقسيم صحيحة"; return }
-        val list = mutableListOf<Segment>()
-        var start = 0L
-        var n = 1
-        while (start < durationMs) {
-            val end = minOf(start + chunk, durationMs)
-            list += Segment(n++, start, end)
-            start = end
-        }
-        segments = list
-        status = "تم إنشاء ${list.size} مقطعاً متتابعاً. الصوت الأصلي محفوظ."
-    }
-
-    fun exportAll() {
-        val uri = videoUri ?: return
-        if (segments.isEmpty() || exporting) return
-        exporting = true
-        exportIndex = 0
-        exportTotal = segments.size
-        val outDir = File(context.getExternalFilesDir(null), "LongCutExports").apply { mkdirs() }
-
-        fun exportNext(index: Int) {
-            if (index >= segments.size) {
-                exporting = false
-                status = "اكتمل التصدير: ${segments.size} ملفاً داخل مجلد LongCutExports."
-                return
-            }
-            val seg = segments[index]
-            val clipped = MediaItem.Builder()
-                .setUri(uri)
-                .setClippingConfiguration(
-                    MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(seg.startMs)
-                        .setEndPositionMs(seg.endMs)
-                        .build()
-                ).build()
-            val output = File(outDir, "Part_%02d.mp4".format(Locale.US, seg.number))
-            if (output.exists()) output.delete()
-            val listener = object : Transformer.Listener {
-                override fun onCompleted(composition: androidx.media3.transformer.Composition, result: ExportResult) {
-                    exportIndex = index + 1
-                    exportNext(index + 1)
-                }
-                override fun onError(composition: androidx.media3.transformer.Composition, result: ExportResult, exception: ExportException) {
-                    exporting = false
-                    status = "فشل تصدير الجزء ${seg.number}: ${exception.message}"
+                    busy = false
                 }
             }
-            try {
-                Transformer.Builder(context)
-                    .addListener(listener)
-                    .build()
-                    .start(EditedMediaItem.Builder(clipped).build(), output.absolutePath)
-            } catch (e: Exception) {
-                exporting = false
-                status = "تعذر بدء التصدير: ${e.message}"
-            }
         }
-        status = "جارٍ التصدير…"
-        exportNext(0)
-    }
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Red, secondary = Gold, background = Color(0xFF101010),
-        surface = Color(0xFF1B1B1B), onSurface = Color.White
-    )) {
-        Scaffold(containerColor = Color(0xFF101010)) { padding ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = Color(0xFF7654A6),
+            secondary = Color(0xFFB58A53)
+        )
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            "KineMaster Fast Replace",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                )
+            }
+        ) { pad ->
+
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(pad)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item {
-                    OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("العودة إلى الرئيسية") }
+                OutlinedButton(
+                    onClick = onBack,
+                    enabled = !busy
+                ) {
+                    Text("العودة إلى الرئيسية")
                 }
-                item {
-                    Text("LONGCUT STUDIO", color = Red, fontSize = 25.sp, fontWeight = FontWeight.Black)
-                    Text("تقسيم الفيديوهات الطويلة إلى مقاطع قصيرة", color = Color.LightGray)
-                }
-                item {
-                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF202020))) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("معاينة قالب Manhwa Kings", fontWeight = FontWeight.Bold)
-                            Box(Modifier.fillMaxWidth().aspectRatio(9f/16f).background(Color.White)) {
-                                bgBitmap?.let {
-                                    Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-                                }
-                                // White opening in the supplied template is the intended video placement area.
-                                Box(
-                                    Modifier.fillMaxWidth().fillMaxHeight(0.315f)
-                                        .align(Alignment.TopCenter).offset(y = 0.dp)
-                                        .padding(top = 0.dp)
-                                )
-                                Text(
-                                    "منطقة وضع الفيديو الأفقي\n(سيتم تركيب الفيديو هنا في مرحلة إخراج القالب)",
-                                    color = Color.DarkGray, fontSize = 11.sp,
-                                    modifier = Modifier.align(Alignment.Center)
-                                        .background(Color.White.copy(alpha = 0.88f), RoundedCornerShape(8.dp))
-                                        .padding(8.dp)
-                                )
-                            }
-                            Text("القالب العمودي 9:16 — الخلفية الأصلية مضمّنة", color = Gold, fontSize = 12.sp)
-                        }
-                    }
-                }
-                item {
-                    Button(onClick = { pickVideo.launch("video/*") }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Movie, null); Spacer(Modifier.width(8.dp)); Text("اختيار فيديو طويل")
-                    }
-                    Text(videoName, color = Color.LightGray, modifier = Modifier.padding(top = 6.dp))
-                    if (durationMs > 0) Text("مدة الفيديو: ${formatTime(durationMs)}", color = Gold)
-                }
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF202020))) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("مدة كل مقطع", fontWeight = FontWeight.Bold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedTextField(splitMinutes, { splitMinutes = it.filter(Char::isDigit) }, label = { Text("الدقائق") }, modifier = Modifier.weight(1f), singleLine = true)
-                                OutlinedTextField(splitSeconds, { splitSeconds = it.filter(Char::isDigit).take(2) }, label = { Text("الثواني") }, modifier = Modifier.weight(1f), singleLine = true)
-                            }
-                            Button(onClick = { createPlan() }, modifier = Modifier.fillMaxWidth()) { Text("إنشاء خطة التقسيم") }
-                        }
-                    }
-                }
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF202020))) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("إعدادات القالب", fontWeight = FontWeight.Bold)
-                            Text("الخلفية: $backgroundMode", color = Gold)
-                            OutlinedButton(
-                                onClick = { pickBackground.launch("image/*") },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("اختيار خلفية أخرى من المعرض") }
-                            Text("الصوت: الاحتفاظ بالصوت الأصلي", color = Color.LightGray)
-                            Text("موضع الفيديو: منطقة الوسط البيضاء في قالب Manhwa Kings. دمج الفيديو داخل التصميم أثناء التصدير ما زال قيد التنفيذ.", color = Color.LightGray)
-                            Text("المقدمة والخاتمة: ستضافان في مرحلة لاحقة.", color = Color.LightGray)
-                        }
-                    }
-                }
-                if (segments.isNotEmpty()) {
-                    item { Text("المقاطع (${segments.size})", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-                    items(segments) { seg ->
-                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF202020))) {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Part %02d".format(seg.number), color = Gold, fontWeight = FontWeight.Bold)
-                                Text("${formatTime(seg.startMs)}  →  ${formatTime(seg.endMs)}", color = Color.White)
-                            }
-                        }
-                    }
-                    item {
-                        Button(onClick = { exportAll() }, enabled = !exporting, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (exporting) "جارٍ التصدير $exportIndex / $exportTotal" else "تصدير جميع المقاطع")
-                        }
-                        if (exporting) LinearProgressIndicator(progress = { if (exportTotal == 0) 0f else exportIndex.toFloat()/exportTotal }, modifier = Modifier.fillMaxWidth())
-                    }
-                }
-                item {
-                    Text(status, color = Gold, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                    Text("ملاحظة الإصدار 0.2: يمكن اختيار الخلفية من المعرض ومعاينتها. التصدير الحالي يقص الفيديو الأصلي ويحافظ على صوته؛ لا يدمج الخلفية والفيديو في ملف عمودي نهائي بعد. تركيب الطبقات، تحريك الفيديو، المقدمة والخاتمة ما زالت قيد التطوير.", color = Color.Gray, fontSize = 12.sp)
-                }
-            }
-        }
-    }
-}
 
-private fun formatTime(ms: Long): String {
-    val total = (ms / 1000).coerceAtLeast(0)
-    return "%02d:%02d:%02d".format(total / 3600, (total % 3600) / 60, total % 60)
-}
+                Text(
+                    "استبدال الصور دفعة واحدة",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Text(
+                    "مشروع جديد مع الحفاظ على الصوت والفيديو وبقية ملفات المشروع دون تغيير متعمد.",
+                    color = Color.DarkGray
+                )
+
+                Button(
+                    onClick = {
+                        projectPicker.launch(arrayOf("*/*"))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy
+                ) {
+                    Icon(Icons.Default.FolderOpen, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (projectName.isBlank())
+                            "1. اختر ملف مشروع .kine"
+                        else
+                            "المشروع: $projectName"
+                    )
+                }
+
+                if (refs.isNotEmpty()) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(
+                                "أصول الصور المكتشفة: ${refs.size}",
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Text(
+                                "اختر أي عدد من الصور الجديدة؛ سيتم استبدال العدد نفسه من الصور الأصلية حسب ترتيب المشروع، مع الحفاظ على بقية الصور."
+                            )
+
+                            Text("الحد الأقصى للاستبدال: ${refs.size}")
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            imagePicker.launch(arrayOf("image/*"))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy
+                    ) {
+                        Icon(Icons.Default.AddPhotoAlternate, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("2. اختر الصور الجديدة دفعة واحدة")
+                    }
+
+                    if (images.isNotEmpty()) {
+                        Text(
+                            "الصور المختارة: ${images.size} — يمكنك ترتيبها قبل التصدير",
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.horizontalScroll(
+                                rememberScrollState()
+                            )
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    images = images.sortedBy {
+                                        it.name.lowercase()
+                                    }
+                                    sortMode = "الاسم تصاعدياً"
+                                }
+                            ) {
+                                Text("حسب الاسم")
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    images = images.sortedBy {
+                                        if (it.dateTaken > 0)
+                                            it.dateTaken
+                                        else
+                                            it.dateModified
+                                    }
+                                    sortMode = "الأقدم أولاً"
+                                }
+                            ) {
+                                Text("الأقدم أولاً")
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    images = images.sortedByDescending {
+                                        if (it.dateTaken > 0)
+                                            it.dateTaken
+                                        else
+                                            it.dateModified
+                                    }
+                                    sortMode = "الأحدث أولاً"
+                                }
+                            ) {
+                                Text("الأحدث أولاً")
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    images = images.reversed()
+                                    sortMode = "معكوس"
+                                }
+                            ) {
+                                Text("عكس")
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "الترتيب: $sortMode",
+                                Modifier.weight(1f),
+                                fontSize = 12.sp,
+                                color = Color.Gray
+                            )
+
+                            TextButton(
+                                onClick = {
+                                    images = emptyList()
+                                    sortMode = "المعرض"
+                                }
+                            ) {
+                                Text("مسح الصور")
+                            }
+                        }
+
+                        val requiredCount =
+                            minOf(images.size, refs.size)
+
+                        Text(
+                            "سيتم استبدال: $requiredCount من ${refs.size} صورة أصلية | الصور الزائدة: ${(images.size - refs.size).coerceAtLeast(0)}",
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (images.size == requiredCount)
+                                Color(0xFF287A45)
+                            else
+                                Color(0xFF9A5B18)
+                        )
+
+                        Text(
+                            "الأقدم/الأحدث يعتمد على بيانات المعرض إن كانت متاحة؛ بعض الصور المنقولة لا تحتوي تاريخ التقاط.",
+                            fontSize = 11.sp,
+                            color = Color.Gray
+                        )
+
+                        LazyColumn(
+                            Modifier
+                                .weight(1f, fill = false)
+                                .heightIn(max = 250.dp)
+                        ) {
+                            itemsIndexed(images) { index, item ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AsyncImage(
+                                        item.uri,
+                                        null,
+                                        Modifier.size(52.dp),
+                                        contentScale = ContentScale.Crop
+                                    )
+
+                                    Column(
+                                        Modifier
+                                            .weight(1f)
+                                            .padding(horizontal = 8.dp)
+                                    ) {
+                                        Text(
+                                            "${index + 1}. ${item.name}",
+                                            maxLines = 1
+                                        )
+
+                                        Text(
+                                            item.uri.lastPathSegment ?: "",
+                                            f
