@@ -174,6 +174,8 @@ fun FastReplaceApp(
     var images by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
     var sortMode by remember { mutableStateOf("المعرض") }
     var busy by remember { mutableStateOf(false) }
+    var startImage by remember { mutableIntStateOf(1) }
+    var exportProgress by remember { mutableFloatStateOf(0f) }
     var status by remember {
         mutableStateOf("اختر مشروع KineMaster ثم الصور الجديدة")
     }
@@ -284,8 +286,8 @@ fun FastReplaceApp(
 
                 scope.launch {
                     try {
-                        val targetRefs = refs.take(
-                            minOf(images.size, refs.size)
+                        val targetRefs = refs.drop(startImage - 1).take(
+                            minOf(images.size, (refs.size - startImage + 1).coerceAtLeast(0))
                         )
 
                         val useImages = images.take(targetRefs.size)
@@ -301,7 +303,11 @@ fun FastReplaceApp(
                                 uri,
                                 targetRefs,
                                 useImages
-                            )
+                            ) { progress ->
+                                withContext(Dispatchers.Main) {
+                                    exportProgress = progress
+                                }
+                            }
                         }
 
                         status =
@@ -591,19 +597,38 @@ fun FastReplaceApp(
                         }
                     }
 
+                    Text(
+                        "اختر صورة البداية من المشروع",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        (1..5).forEach { number ->
+                            FilterChip(
+                                selected = startImage == number,
+                                onClick = { startImage = number },
+                                enabled = !busy && refs.size >= number,
+                                label = { Text("الصورة $number") }
+                            )
+                        }
+                    }
+
                     Button(
                         onClick = {
+                            exportProgress = 0f
                             savePicker.launch(
                                 projectName.substringBeforeLast('.') +
                                     "_REPLACED.kine"
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy && images.isNotEmpty()
+                        enabled = !busy && images.isNotEmpty() && refs.size >= startImage
                     ) {
                         Icon(Icons.Default.Save, null)
                         Spacer(Modifier.width(8.dp))
-                        Text("3. إنشاء مشروع KineMaster جديد")
+                        Text("تصدير المشروع")
                     }
 
                     if (images.size > refs.size) {
@@ -617,8 +642,10 @@ fun FastReplaceApp(
 
                 if (busy) {
                     LinearProgressIndicator(
-                        Modifier.fillMaxWidth()
+                        progress = { exportProgress },
+                        modifier = Modifier.fillMaxWidth()
                     )
+                    Text("جاري التصدير: ${(exportProgress * 100).toInt()}%")
                 }
 
                 Card(
@@ -712,7 +739,8 @@ object ProjectEngine {
         source: Uri,
         destination: Uri,
         targets: List<AssetRef>,
-        replacements: List<PickedImage>
+        replacements: List<PickedImage>,
+        onProgress: (Float) -> Unit = {}
     ) {
         require(targets.size == replacements.size)
 
@@ -730,7 +758,9 @@ object ProjectEngine {
             resolver.openOutputStream(destination, "w")!!.use { raw ->
                 ZipOutputStream(BufferedOutputStream(raw)).use { out ->
                     val entries = zip.entries()
+                    val totalEntries = zip.size().coerceAtLeast(1)
                     val buffer = ByteArray(128 * 1024)
+                    var completedEntries = 0
 
                     while (entries.hasMoreElements()) {
                         val entry = entries.nextElement()
@@ -761,6 +791,8 @@ object ProjectEngine {
                         }
 
                         out.closeEntry()
+                        completedEntries++
+                        onProgress(completedEntries.toFloat() / totalEntries)
                     }
                 }
             }
