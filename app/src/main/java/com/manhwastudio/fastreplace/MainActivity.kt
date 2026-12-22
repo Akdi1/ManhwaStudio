@@ -304,7 +304,7 @@ fun FastReplaceApp(
                                 targetRefs,
                                 useImages
                             ) { progress ->
-                                withContext(Dispatchers.Main) {
+                                scope.launch(Dispatchers.Main) {
                                     exportProgress = progress
                                 }
                             }
