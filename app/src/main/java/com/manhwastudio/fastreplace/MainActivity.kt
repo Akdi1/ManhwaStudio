@@ -82,6 +82,10 @@ fun ManhwaStudioApp(resolver: ContentResolver) {
             screen = "home"
         }
 
+        "timeline" -> AudioImageTimelineScreen {
+            screen = "home"
+        }
+
         else -> MaterialTheme(
             colorScheme = darkColorScheme(
                 primary = Red,
@@ -124,6 +128,17 @@ fun ManhwaStudioApp(resolver: ContentResolver) {
                         Icon(Icons.Default.Collections, null)
                         Spacer(Modifier.width(10.dp))
                         Text("استبدال صور KineMaster")
+                    }
+
+                    Button(
+                        onClick = { screen = "timeline" },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                    ) {
+                        Icon(Icons.Default.GraphicEq, null)
+                        Spacer(Modifier.width(10.dp))
+                        Text("مزامنة الصور مع التسجيل الصوتي")
                     }
 
                     Button(
