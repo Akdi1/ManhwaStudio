@@ -191,7 +191,7 @@ class AiTimelineProcessor(
             val result = client.post(route, JSONObject().put("audio", audioJson).put("durationMs", durationMs))
             parseTranscript(result).also { payload ->
                 if (payload.text.isBlank()) throw AiProviderRequestException(
-                    AiProviderFailureKind.INVALID_REQUEST,
+                    AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
                     "لم يرجع محرك التفريغ نصاً صوتياً."
                 )
             }
