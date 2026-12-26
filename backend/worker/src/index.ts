@@ -6,6 +6,7 @@ export interface Env {
   GEMINI_MODEL?: string;
   OPENAI_MODEL?: string;
   ANTHROPIC_MODEL?: string;
+  AI_REQUESTS_ENABLED?: string;
 }
 
 type ImageInput = { mimeType: string; data: string };
@@ -14,6 +15,7 @@ type JsonBody = {
   audio?: AudioInput;
   images?: ImageInput[];
   transcript?: string;
+  durationMs?: number;
   prompt?: string;
 };
 
@@ -73,7 +75,10 @@ const TIMELINE_INSTRUCTIONS = `
 `;
 
 function makePrompt(body: JsonBody): string {
-  return (body.prompt ?? TIMELINE_INSTRUCTIONS).slice(0, 30_000);
+  const duration = Number.isFinite(body.durationMs) && (body.durationMs ?? 0) > 0
+    ? `\\nمدة التسجيل الكاملة بالميلي ثانية: ${body.durationMs}. يجب أن ينتهي آخر cue عند هذه القيمة.`
+    : "\\nمدة التسجيل غير محددة؛ لا تخترع توقيت النهاية.";
+  return ((body.prompt ?? TIMELINE_INSTRUCTIONS) + duration).slice(0, 30_000);
 }
 
 async function gemini(body: JsonBody, env: Env): Promise<Response> {
@@ -188,6 +193,7 @@ export default {
     }
     if (request.method !== "POST") return reply(405, { error: "METHOD_NOT_ALLOWED" });
     if (!env.APP_ACCESS_TOKEN) return reply(503, { error: "GATEWAY_AUTH_NOT_CONFIGURED" });
+    if (env.AI_REQUESTS_ENABLED !== "true") return reply(403, { error: "AI_REQUESTS_DISABLED", message: "تم إيقاف طلبات المزودين حتى يفعّلها مالك الخدمة صراحة." });
     const auth = request.headers.get("authorization") ?? "";
     if (!auth.startsWith("Bearer ") || !safeEqual(auth.slice(7), env.APP_ACCESS_TOKEN)) {
       return reply(401, { error: "UNAUTHORIZED" });
