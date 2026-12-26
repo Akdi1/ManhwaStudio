@@ -82,6 +82,25 @@ class AiGatewaySettingsStore(context: Context) {
 }
 
 class AiGatewayClient(private val settings: AiGatewaySettings) {
+    fun health(): JSONObject {
+        val connection = (URL(settings.baseUrl.trimEnd('/') + "/health").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("Authorization", "Bearer ${settings.accessToken}")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) throw IllegalStateException("فشل اختبار Worker (HTTP $status): $raw")
+            return JSONObject(raw)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun post(path: String, body: JSONObject): JSONObject {
         val url = URL(settings.baseUrl.trimEnd('/') + path)
         val connection = (url.openConnection() as HttpURLConnection).apply {
