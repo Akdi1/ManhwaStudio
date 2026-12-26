@@ -252,9 +252,10 @@ export default {
         aiRequestsEnabled: env.AI_REQUESTS_ENABLED === "true",
         providers: {
           gemini: Boolean(env.GEMINI_API_KEY),
-          openai: Boolean(env.OPENAI_API_KEY),
-          claude: Boolean(env.ANTHROPIC_API_KEY)
-        }
+          openai: false,
+          claude: false
+        },
+        budgetMode: "ZERO_DIRHAM_GEMINI_ONLY"
       });
     }
     if (request.method !== "POST") return reply(405, { error: "METHOD_NOT_ALLOWED" });
@@ -278,11 +279,17 @@ export default {
       return reply(400, { error: "INVALID_REQUEST", message: error instanceof Error ? error.message : "Invalid JSON" });
     }
     try {
+      // Hard server-side guard: paid providers stay blocked even if AI_REQUESTS_ENABLED is changed.
+      if (url.pathname === "/v1/transcribe/openai" ||
+          url.pathname === "/v1/analyze/openai" ||
+          url.pathname === "/v1/analyze/claude") {
+        return reply(403, {
+          error: "PAID_PROVIDER_DISABLED",
+          message: "تم تعطيل OpenAI وClaude API في وضع 0 درهم."
+        });
+      }
       if (url.pathname === "/v1/transcribe/gemini") return await geminiTranscribe(body, env);
-      if (url.pathname === "/v1/transcribe/openai") return await openAiTranscribe(body, env);
       if (url.pathname === "/v1/analyze/gemini") return await geminiAnalyze(body, env);
-      if (url.pathname === "/v1/analyze/openai") return await openAiAnalyze(body, env);
-      if (url.pathname === "/v1/analyze/claude") return await claudeAnalyze(body, env);
       return reply(404, { error: "NOT_FOUND" });
     } catch {
       return reply(502, { error: "UPSTREAM_REQUEST_FAILED" });
