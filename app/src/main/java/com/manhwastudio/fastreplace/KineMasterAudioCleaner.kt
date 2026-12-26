@@ -153,7 +153,7 @@ internal object KineMasterAudioCleaner {
             }
 
             val trackMap = mutableMapOf<Int, Int>()
-            var maxBufferSize = 1024 * 1024
+            var maxBufferSize = 8 * 1024 * 1024
             for (trackIndex in videoTracks) {
                 val format = extractor.getTrackFormat(trackIndex)
                 if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
