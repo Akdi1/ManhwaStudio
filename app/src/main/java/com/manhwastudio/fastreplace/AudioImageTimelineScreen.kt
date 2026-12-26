@@ -144,6 +144,34 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
         }
     }
 
+    fun testGateway() {
+        if (workerUrl.isBlank() || accessToken.isBlank()) {
+            status = "أدخل عنوان Worker ورمز الوصول أولاً."
+            settingsExpanded = true
+            return
+        }
+        busy = true
+        status = "جارٍ اختبار الاتصال الآمن…"
+        scope.launch {
+            try {
+                val health = withContext(Dispatchers.IO) {
+                    AiGatewayClient(AiGatewaySettings(workerUrl.trim().trimEnd('/'), accessToken.trim())).health()
+                }
+                val providers = health.optJSONObject("providers") ?: JSONObject()
+                val configured = listOf(
+                    "Gemini" to providers.optBoolean("gemini"),
+                    "ChatGPT" to providers.optBoolean("openai"),
+                    "Claude" to providers.optBoolean("claude")
+                ).filter { it.second }.joinToString("، ") { it.first }.ifBlank { "لا توجد مفاتيح مزودين" }
+                status = "Worker متصل ورمز الوصول صحيح. المحركات المضبوطة: $configured. طلبات AI مفعلة: ${health.optBoolean("aiRequestsEnabled")}."
+            } catch (e: Exception) {
+                status = e.message ?: "فشل اختبار الاتصال."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     fun startAnalysis() {
         if (audioUri == null || images.isEmpty()) {
             status = "اختر التسجيل وصورة واحدة على الأقل."
@@ -301,6 +329,9 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                         )
                         Button(onClick = { saveGatewaySettings() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                             Text("حفظ إعدادات الاتصال بأمان")
+                        }
+                        OutlinedButton(onClick = { testGateway() }, enabled = !busy && workerUrl.isNotBlank() && accessToken.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                            Text("اختبار اتصال Worker")
                         }
                         Text("أدخل العنوان والرمز اللذين تضبطهما أنت في حساب Cloudflare. لا تضع مفاتيح Gemini أو OpenAI أو Claude هنا؛ تبقى أسراراً داخل Worker.", color = androidx.compose.ui.graphics.Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
