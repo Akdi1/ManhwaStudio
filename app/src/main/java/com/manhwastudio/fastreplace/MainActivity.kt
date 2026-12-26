@@ -845,7 +845,6 @@ object ProjectEngine {
 
                         while (entries.hasMoreElements()) {
                             val entry = entries.nextElement()
-                            val extension = entry.name.substringAfterLast('.', "").lowercase()
 
                             if (removeOldAudio && KineMasterAudioCleaner.isAudioOnlyAsset(entry.name)) {
                                 completedEntries++
