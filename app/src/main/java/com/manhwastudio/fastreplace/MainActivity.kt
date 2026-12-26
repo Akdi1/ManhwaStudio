@@ -89,75 +89,177 @@ fun ManhwaStudioApp(resolver: ContentResolver) {
 
         else -> MaterialTheme(
             colorScheme = darkColorScheme(
-                primary = Red,
-                secondary = Gold
+                primary = Color(0xFF9B5CFF),
+                secondary = Color(0xFF38BDF8),
+                background = Color(0xFF090B18),
+                surface = Color(0xFF171A2E)
             )
         ) {
             Scaffold(
-                containerColor = Color(0xFF101010)
+                containerColor = Color(0xFF090B18),
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xFF38216B)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Movie,
+                                        contentDescription = null,
+                                        tint = Color(0xFFD9C2FF),
+                                        modifier = Modifier.padding(9.dp).size(25.dp)
+                                    )
+                                }
+                                Column {
+                                    Text("ManhwaStudio", fontWeight = FontWeight.ExtraBold)
+                                    Text(
+                                        "استوديو صناعة فيديوهات المانهوا",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFB9B7CC)
+                                    )
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color(0xFF090B18),
+                            titleContentColor = Color.White
+                        )
+                    )
+                }
             ) { padding ->
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Spacer(Modifier.height(28.dp))
-
-                    Text(
-                        "MANHWA STUDIO",
-                        color = Red,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Black
-                    )
-
-                    Text(
-                        "مساحة عمل متكاملة لإنتاج المانهوا",
-                        color = Color.LightGray
-                    )
-
-                    Spacer(Modifier.height(18.dp))
-
-                    Button(
-                        onClick = { screen = "replace" },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                    ) {
-                        Icon(Icons.Default.Collections, null)
-                        Spacer(Modifier.width(10.dp))
-                        Text("استبدال صور KineMaster")
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(26.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF24164B))
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = Color(0xFF6D35C8)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.padding(13.dp).size(32.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column {
+                                        Text("اصنع حلقتك بأسلوبك", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
+                                        Text("أدوات ذكية لمونتاج المانهوا", color = Color(0xFFD4C7F5))
+                                    }
+                                }
+                                Text(
+                                    "استبدل الصور، نسّقها مع التسجيل الصوتي، وجهّز مقاطعك من مكان واحد.",
+                                    color = Color(0xFFE8E1F8),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AssistChip(onClick = {}, label = { Text("واجهة عربية") }, leadingIcon = { Icon(Icons.Default.Language, null) })
+                                    AssistChip(onClick = {}, label = { Text("0 درهم") }, leadingIcon = { Icon(Icons.Default.Savings, null) })
+                                }
+                            }
+                        }
                     }
 
-                    Button(
-                        onClick = { screen = "timeline" },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                    ) {
-                        Icon(Icons.Default.GraphicEq, null)
-                        Spacer(Modifier.width(10.dp))
-                        Text("مزامنة الصور مع التسجيل الصوتي")
+                    item {
+                        Text("مساحة العمل", color = Color(0xFFBEBBD0), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     }
-
-                    Button(
-                        onClick = { screen = "video" },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                    ) {
-                        Icon(Icons.Default.Movie, null)
-                        Spacer(Modifier.width(10.dp))
-                        Text("تقسيم الفيديوهات — LongCut Studio")
+                    item {
+                        Button(
+                            onClick = { screen = "replace" },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 82.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6338B8)),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+                        ) {
+                            Icon(Icons.Default.Collections, null, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("استبدال صور KineMaster", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                Text("Fast Replace • احتفظ بالقالب وترتيب الصور", style = MaterialTheme.typography.bodySmall, color = Color(0xFFE5D8FF))
+                            }
+                            Icon(Icons.Default.ChevronRight, null)
+                        }
                     }
-
-                    Text(
-                        "الإصدار 0.3.0 — نسخة دمج أولية",
-                        color = Color.Gray,
-                        fontSize = 12.sp
-                    )
+                    item {
+                        Button(
+                            onClick = { screen = "timeline" },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 82.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF174A86)),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+                        ) {
+                            Icon(Icons.Default.GraphicEq, null, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("مزامنة الصور مع التسجيل", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                Text("تحليل التسجيل ومراجعة توقيت الصور", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD5E9FF))
+                            }
+                            Icon(Icons.Default.ChevronRight, null)
+                        }
+                    }
+                    item {
+                        Button(
+                            onClick = { screen = "video" },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 82.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34304F)),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+                        ) {
+                            Icon(Icons.Default.Movie, null, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("تقسيم الفيديوهات", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                Text("LongCut Studio • تجهيز المقاطع الطويلة", style = MaterialTheme.typography.bodySmall, color = Color(0xFFE0DDF0))
+                            }
+                            Icon(Icons.Default.ChevronRight, null)
+                        }
+                    }
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF15182A))
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Default.Security, null, tint = Color(0xFF55D6B0), modifier = Modifier.size(28.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("ملفاتك تبقى تحت سيطرتك", color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text("لا يتم تعديل القالب الأصلي عند إنشاء نسخة جديدة. المشاركة السحابية تتطلب موافقتك.", color = Color(0xFFB8B9C8), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Text(
+                            "MANHWASTUDIO  •  الإصدار 0.3.0",
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Color(0xFF77798F),
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
                 }
             }
         }
@@ -177,8 +279,7 @@ data class PickedImage(
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun FastReplaceApp(
+@Composablefun FastReplaceApp(
     resolver: ContentResolver,
     onBack: () -> Unit
 ) {
@@ -357,8 +458,7 @@ fun FastReplaceApp(
                     title = {
                         Text(
                             "KineMaster Fast Replace",
-                            fontWeight = FontWeight.Bold
-                        )
+                            fontWeight = FontWeight.Bold                        )
                     }
                 )
             }
@@ -537,8 +637,7 @@ fun FastReplaceApp(
                         val requiredCount =
                             minOf(images.size, refs.size)
 
-                        Text(
-                            "سيتم استبدال: $requiredCount من ${refs.size} صورة أصلية | الصور الزائدة: ${(images.size - refs.size).coerceAtLeast(0)}",
+                        Text(                            "سيتم استبدال: $requiredCount من ${refs.size} صورة أصلية | الصور الزائدة: ${(images.size - refs.size).coerceAtLeast(0)}",
                             fontWeight = FontWeight.SemiBold,
                             color = if (images.size == requiredCount)
                                 Color(0xFF287A45)
@@ -717,7 +816,6 @@ fun FastReplaceApp(
 
 object ProjectEngine {
     private val imageExt = setOf("jpg", "jpeg", "png", "webp")
-
     fun scan(
         resolver: ContentResolver,
         uri: Uri
@@ -898,7 +996,6 @@ object ProjectEngine {
         }
     }
 }
-
 @OptIn(UnstableApi::class)
 @Composable
 private fun LongCutScreen(onBack: () -> Unit) {
@@ -1077,8 +1174,7 @@ private fun LongCutScreen(onBack: () -> Unit) {
 
                 override fun onError(
                     composition: androidx.media3.transformer.Composition,
-                    result: ExportResult,
-                    exception: ExportException
+                    result: ExportResult,                    exception: ExportException
                 ) {
                     exporting = false
                     status =
@@ -1257,8 +1353,7 @@ private fun LongCutScreen(onBack: () -> Unit) {
                                     .aspectRatio(9f / 16f)
                                     .background(Color.White)
                             ) {
-                                bgBitmap?.let {
-                                    Image(
+                                bgBitmap?.let {                                    Image(
                                         it,
                                         null,
                                         Modifier.fillMaxSize(),
@@ -1437,8 +1532,7 @@ private fun LongCutScreen(onBack: () -> Unit) {
                                 containerColor = Color(0xFF202020)
                             )
                         ) {
-                            Row(
-                                Modifier
+                            Row(                                Modifier
                                     .fillMaxWidth()
                                     .padding(12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
