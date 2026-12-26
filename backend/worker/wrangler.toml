@@ -5,6 +5,4 @@ workers_dev = true
 
 [vars]
 GEMINI_MODEL = "gemini-2.5-flash"
-OPENAI_MODEL = "gpt-4.1-mini"
-ANTHROPIC_MODEL = "claude-sonnet-4-20250514"
 AI_REQUESTS_ENABLED = "false"
