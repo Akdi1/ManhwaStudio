@@ -292,7 +292,8 @@ fun FastReplaceApp(
     var projectName by remember { mutableStateOf("") }
     var refs by remember { mutableStateOf<List<AssetRef>>(emptyList()) }
     var images by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
-    var sortMode by remember { mutableStateOf("المعرض") }
+    var selectionOrder by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
+    var sortMode by remember { mutableStateOf("ترتيب الاختيار") }
     var busy by remember { mutableStateOf(false) }
     var removeOldAudio by remember { mutableStateOf(true) }
     var startImage by remember { mutableIntStateOf(1) }
@@ -391,7 +392,9 @@ fun FastReplaceApp(
                         }
                     }
 
+                    selectionOrder = loaded
                     images = loaded
+                    sortMode = "ترتيب الاختيار"
                     status =
                         "تم اختيار ${loaded.size} صورة. راجع ترتيبها قبل إنشاء المشروع."
                 }
@@ -562,59 +565,57 @@ fun FastReplaceApp(
                             fontWeight = FontWeight.Bold
                         )
 
+                        Text("اختر طريقة الترتيب ثم راجع القائمة قبل التصدير:", fontSize = 12.sp, color = Color.Gray)
+
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.horizontalScroll(
-                                rememberScrollState()
-                            )
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
                         ) {
                             OutlinedButton(
                                 onClick = {
-                                    images = images.sortedBy {
-                                        it.name.lowercase()
-                                    }
-                                    sortMode = "الاسم تصاعدياً"
-                                }
-                            ) {
-                                Text("حسب الاسم")
-                            }
+                                    images = selectionOrder
+                                    sortMode = "ترتيب الاختيار"
+                                },
+                                enabled = !busy
+                            ) { Text("حسب اختياري") }
 
                             OutlinedButton(
                                 onClick = {
-                                    images = images.sortedBy {
-                                        if (it.dateTaken > 0)
-                                            it.dateTaken
-                                        else
-                                            it.dateModified
-                                    }
-                                    sortMode = "الأقدم أولاً"
-                                }
-                            ) {
-                                Text("الأقدم أولاً")
-                            }
+                                    images = selectionOrder.sortedBy { it.name.lowercase(Locale.ROOT) }
+                                    sortMode = "الاسم: A إلى Z"
+                                },
+                                enabled = !busy
+                            ) { Text("الاسم A–Z") }
 
                             OutlinedButton(
                                 onClick = {
-                                    images = images.sortedByDescending {
-                                        if (it.dateTaken > 0)
-                                            it.dateTaken
-                                        else
-                                            it.dateModified
-                                    }
-                                    sortMode = "الأحدث أولاً"
-                                }
-                            ) {
-                                Text("الأحدث أولاً")
-                            }
+                                    images = selectionOrder.sortedByDescending { it.name.lowercase(Locale.ROOT) }
+                                    sortMode = "الاسم: Z إلى A"
+                                },
+                                enabled = !busy
+                            ) { Text("الاسم Z–A") }
 
                             OutlinedButton(
                                 onClick = {
-                                    images = images.reversed()
-                                    sortMode = "معكوس"
-                                }
-                            ) {
-                                Text("عكس")
-                            }
+                                    images = selectionOrder.sortedBy {
+                                        (if (it.dateTaken > 0) it.dateTaken else it.dateModified)
+                                            .takeIf { value -> value > 0 } ?: Long.MAX_VALUE
+                                    }
+                                    sortMode = "التاريخ: الأقدم إلى الأحدث"
+                                },
+                                enabled = !busy
+                            ) { Text("الأقدم ← الأحدث") }
+
+                            OutlinedButton(
+                                onClick = {
+                                    images = selectionOrder.sortedByDescending {
+                                        (if (it.dateTaken > 0) it.dateTaken else it.dateModified)
+                                            .takeIf { value -> value > 0 } ?: Long.MIN_VALUE
+                                    }
+                                    sortMode = "التاريخ: الأحدث إلى الأقدم"
+                                },
+                                enabled = !busy
+                            ) { Text("الأحدث ← الأقدم") }
                         }
 
                         Row(
@@ -630,7 +631,8 @@ fun FastReplaceApp(
                             TextButton(
                                 onClick = {
                                     images = emptyList()
-                                    sortMode = "المعرض"
+                                    selectionOrder = emptyList()
+                                    sortMode = "ترتيب الاختيار"
                                 }
                             ) {
                                 Text("مسح الصور")
@@ -765,6 +767,7 @@ fun FastReplaceApp(
                     Button(
                         onClick = {
                             exportProgress = 0f
+                            status = "في انتظار اختيار مكان حفظ نسخة KineMaster الجديدة…"
                             savePicker.launch(
                                 projectName.substringBeforeLast('.') +
                                     "_REPLACED.kine"
@@ -789,10 +792,10 @@ fun FastReplaceApp(
 
                 if (busy) {
                     LinearProgressIndicator(
-                        progress = { exportProgress },
+                        progress = { exportProgress.coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text("جاري التصدير: ${(exportProgress * 100).toInt()}%")
+                    Text("تقدم إنشاء ملف المشروع: ${(exportProgress.coerceIn(0f, 1f) * 100).toInt()}%")
                 }
 
                 Card(
