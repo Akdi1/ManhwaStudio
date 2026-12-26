@@ -27,7 +27,7 @@ class AiGatewaySettingsStore(context: Context) {
     fun load(): AiGatewaySettings {
         val url = prefs.getString("base_url", "") ?: ""
         val encrypted = prefs.getString("token", "") ?: ""
-        return AiGatewaySettings(url, if (encrypted.isBlank()) "" else decrypt(encrypted))
+        return AiGatewaySettings(url, if (encrypted.isBlank()) "" else runCatching { decrypt(encrypted) }.getOrDefault(""))
     }
 
     fun save(baseUrl: String, accessToken: String) {
