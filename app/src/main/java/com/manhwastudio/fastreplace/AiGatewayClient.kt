@@ -306,6 +306,7 @@ class AiTimelineProcessor(
 
     private fun normalizeAudioMime(mime: String): String = when (mime.lowercase()) {
         "audio/mp3" -> "audio/mpeg"
+        "audio/m4a", "audio/x-m4a" -> "audio/mp4"
         "audio/x-wav" -> "audio/wav"
         else -> mime
     }
