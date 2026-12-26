@@ -1,6 +1,7 @@
 package com.manhwakings.fastreplace
 
 import android.content.ContentResolver
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -82,6 +83,10 @@ fun ManhwaStudioApp(resolver: ContentResolver) {
             screen = "home"
         }
 
+        "timeline" -> AudioImageTimelineScreen {
+            screen = "home"
+        }
+
         else -> MaterialTheme(
             colorScheme = darkColorScheme(
                 primary = Red,
@@ -127,6 +132,17 @@ fun ManhwaStudioApp(resolver: ContentResolver) {
                     }
 
                     Button(
+                        onClick = { screen = "timeline" },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                    ) {
+                        Icon(Icons.Default.GraphicEq, null)
+                        Spacer(Modifier.width(10.dp))
+                        Text("مزامنة الصور مع التسجيل الصوتي")
+                    }
+
+                    Button(
                         onClick = { screen = "video" },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -166,6 +182,7 @@ fun FastReplaceApp(
     resolver: ContentResolver,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var projectUri by remember { mutableStateOf<Uri?>(null) }
@@ -174,6 +191,7 @@ fun FastReplaceApp(
     var images by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
     var sortMode by remember { mutableStateOf("المعرض") }
     var busy by remember { mutableStateOf(false) }
+    var removeOldAudio by remember { mutableStateOf(true) }
     var startImage by remember { mutableIntStateOf(1) }
     var exportProgress by remember { mutableFloatStateOf(0f) }
     var status by remember {
@@ -296,13 +314,15 @@ fun FastReplaceApp(
                             error("اختر صوراً جديدة أولاً")
                         }
 
-                        withContext(Dispatchers.IO) {
+                        val removedAudioLayers = withContext(Dispatchers.IO) {
                             ProjectEngine.replace(
+                                context,
                                 resolver,
                                 projectUri!!,
                                 uri,
                                 targetRefs,
-                                useImages
+                                useImages,
+                                removeOldAudio
                             ) { progress ->
                                 scope.launch(Dispatchers.Main) {
                                     exportProgress = progress
@@ -310,8 +330,12 @@ fun FastReplaceApp(
                             }
                         }
 
-                        status =
-                            "اكتمل إنشاء نسخة جديدة. احتفظ بالأصل وافتح الملف الناتج في KineMaster للاختبار."
+                        status = if (removeOldAudio) {
+                            "اكتملت النسخة الجديدة. حُذفت " + removedAudioLayers +
+                                " طبقة صوت قديمة وكُتم صوت الفيديوهات. افتحها في KineMaster للاختبار."
+                        } else {
+                            "اكتمل استبدال الصور في نسخة جديدة. احتفظ بالأصل وافتح الناتج في KineMaster للاختبار."
+                        }
                     } catch (e: Exception) {
                         status = "لم يكتمل الإنشاء: ${e.message}"
                     }
@@ -361,9 +385,28 @@ fun FastReplaceApp(
                 )
 
                 Text(
-                    "مشروع جديد مع الحفاظ على الصوت والفيديو وبقية ملفات المشروع دون تغيير متعمد.",
+                    "استبدال الصور داخل نسخة من القالب مع الحفاظ على ترتيب الصور وبقية العناصر.",
                     color = Color.DarkGray
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = removeOldAudio,
+                        onCheckedChange = { removeOldAudio = it },
+                        enabled = !busy
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("حذف أصوات القالب القديم", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "يحذف مسارات الصوت القديمة ويكتم صوت الفيديوهات، مع الاحتفاظ بصورتها.",
+                            fontSize = 12.sp,
+                            color = Color.Gray
+                        )
+                    }
+                }
 
                 Button(
                     onClick = {
@@ -735,70 +778,122 @@ object ProjectEngine {
     }
 
     fun replace(
+        context: Context,
         resolver: ContentResolver,
         source: Uri,
         destination: Uri,
         targets: List<AssetRef>,
         replacements: List<PickedImage>,
+        removeOldAudio: Boolean,
         onProgress: (Float) -> Unit = {}
-    ) {
+    ): Int {
         require(targets.size == replacements.size)
 
         val temp = File.createTempFile("km_replace", ".kine")
+        val temporaryVideoFiles = mutableListOf<File>()
 
-        resolver.openInputStream(source)!!.use { input ->
-            temp.outputStream().use { input.copyTo(it) }
-        }
+        return try {
+            resolver.openInputStream(source)!!.use { input ->
+                temp.outputStream().use { input.copyTo(it) }
+            }
 
-        val map = targets.mapIndexed { i, ref ->
-            ref.entry to replacements[i].uri
-        }.toMap()
+            val map = targets.mapIndexed { i, ref ->
+                ref.entry to replacements[i].uri
+            }.toMap()
 
-        ZipFile(temp).use { zip ->
-            resolver.openOutputStream(destination, "w")!!.use { raw ->
-                ZipOutputStream(BufferedOutputStream(raw)).use { out ->
-                    val entries = zip.entries()
-                    val totalEntries = zip.size().coerceAtLeast(1)
-                    val buffer = ByteArray(128 * 1024)
-                    var completedEntries = 0
+            ZipFile(temp).use { zip ->
+                val projectEntry = zip.entries().asSequence()
+                    .firstOrNull { it.name.endsWith(".kmproject", true) }
+                    ?: error("لم يتم العثور على ملف المشروع الداخلي")
 
-                    while (entries.hasMoreElements()) {
-                        val entry = entries.nextElement()
+                val cleanedProject = if (removeOldAudio) {
+                    KineMasterAudioCleaner.cleanProject(
+                        zip.getInputStream(projectEntry).use { it.readBytes() }
+                    )
+                } else null
 
-                        val newEntry = ZipEntry(entry.name).apply {
-                            time = entry.time
-                            comment = entry.comment
-                        }
+                val silentVideos = mutableMapOf<String, File>()
+                if (removeOldAudio) {
+                    zip.entries().asSequence()
+                        .filter { it.name.substringAfterLast('.', "").equals("mp4", true) }
+                        .forEach { entry ->
+                            val sourceVideo = File.createTempFile("km_video_source_", ".mp4", context.cacheDir)
+                            val silentVideo = File.createTempFile("km_video_silent_", ".mp4", context.cacheDir)
+                            temporaryVideoFiles.add(sourceVideo)
+                            temporaryVideoFiles.add(silentVideo)
 
-                        out.putNextEntry(newEntry)
-
-                        val replacementUri = map[entry.name]
-
-                        if (replacementUri != null) {
-                            resolver.openInputStream(replacementUri)!!.use {
-                                it.copyTo(out)
-                            }
-                        } else {
                             zip.getInputStream(entry).use { input ->
-                                var n: Int
+                                sourceVideo.outputStream().use { input.copyTo(it) }
+                            }
 
-                                while (
-                                    input.read(buffer).also { n = it } > 0
-                                ) {
-                                    out.write(buffer, 0, n)
+                            val result = KineMasterAudioCleaner.makeSilentMp4(sourceVideo, silentVideo)
+                            if (result != null) {
+                                silentVideos[entry.name] = result
+                            } else {
+                                silentVideo.delete()
+                            }
+                            sourceVideo.delete()
+                        }
+                }
+
+                resolver.openOutputStream(destination, "w")!!.use { raw ->
+                    ZipOutputStream(BufferedOutputStream(raw)).use { out ->
+                        val entries = zip.entries()
+                        val totalEntries = zip.size().coerceAtLeast(1)
+                        val buffer = ByteArray(128 * 1024)
+                        var completedEntries = 0
+
+                        while (entries.hasMoreElements()) {
+                            val entry = entries.nextElement()
+
+                            if (removeOldAudio && KineMasterAudioCleaner.isAudioOnlyAsset(entry.name)) {
+                                completedEntries++
+                                onProgress(completedEntries.toFloat() / totalEntries)
+                                continue
+                            }
+
+                            val newEntry = ZipEntry(entry.name).apply {
+                                time = entry.time
+                                comment = entry.comment
+                            }
+                            out.putNextEntry(newEntry)
+
+                            val replacementUri = map[entry.name]
+                            val silentVideo = silentVideos[entry.name]
+
+                            when {
+                                replacementUri != null -> {
+                                    resolver.openInputStream(replacementUri)!!.use { it.copyTo(out) }
+                                }
+                                cleanedProject != null && entry.name == projectEntry.name -> {
+                                    out.write(cleanedProject.projectBytes)
+                                }
+                                silentVideo != null -> {
+                                    silentVideo.inputStream().use { it.copyTo(out) }
+                                }
+                                else -> {
+                                    zip.getInputStream(entry).use { input ->
+                                        var n: Int
+                                        while (input.read(buffer).also { n = it } > 0) {
+                                            out.write(buffer, 0, n)
+                                        }
+                                    }
                                 }
                             }
-                        }
 
-                        out.closeEntry()
-                        completedEntries++
-                        onProgress(completedEntries.toFloat() / totalEntries)
+                            out.closeEntry()
+                            completedEntries++
+                            onProgress(completedEntries.toFloat() / totalEntries)
+                        }
                     }
                 }
-            }
-        }
 
-        temp.delete()
+                cleanedProject?.removedAudioLayers ?: 0
+            }
+        } finally {
+            temporaryVideoFiles.forEach { it.delete() }
+            temp.delete()
+        }
     }
 }
 

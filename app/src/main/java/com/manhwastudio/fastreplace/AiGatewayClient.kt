@@ -1,0 +1,349 @@
+package com.manhwakings.fastreplace
+
+import android.content.ContentResolver
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+data class AiGatewaySettings(val baseUrl: String, val accessToken: String)
+
+class AiGatewaySettingsStore(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("ai_gateway_settings_v1", Context.MODE_PRIVATE)
+
+    fun load(): AiGatewaySettings {
+        val url = prefs.getString("base_url", "") ?: ""
+        val encrypted = prefs.getString("token", "") ?: ""
+        return AiGatewaySettings(url, if (encrypted.isBlank()) "" else runCatching { decrypt(encrypted) }.getOrDefault(""))
+    }
+
+    fun save(baseUrl: String, accessToken: String) {
+        val normalized = baseUrl.trim().trimEnd('/')
+        require(normalized.startsWith("https://")) { "يجب أن يبدأ عنوان Worker بـ https://" }
+        require(accessToken.isNotBlank()) { "أدخل رمز الوصول الذي أنشأته في Cloudflare" }
+        prefs.edit()
+            .putString("base_url", normalized)
+            .putString("token", encrypt(accessToken.trim()))
+            .apply()
+    }
+
+    fun clear() {
+        prefs.edit().clear().apply()
+    }
+
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun encrypt(value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val combined = cipher.iv + encrypted
+        return Base64.encodeToString(combined, Base64.NO_WRAP)
+    }
+
+    private fun decrypt(value: String): String {
+        val combined = Base64.decode(value, Base64.NO_WRAP)
+        require(combined.size > 12) { "تعذر فك رمز الوصول المحفوظ" }
+        val iv = combined.copyOfRange(0, 12)
+        val encrypted = combined.copyOfRange(12, combined.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(encrypted), Charsets.UTF_8)
+    }
+
+    companion object { private const val KEY_ALIAS = "manhwa_studio_ai_gateway_v1" }
+}
+
+class AiGatewayClient(private val settings: AiGatewaySettings) {
+    fun health(): JSONObject {
+        val connection = (URL(settings.baseUrl.trimEnd('/') + "/health").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("Authorization", "Bearer ${settings.accessToken}")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) throw IllegalStateException("فشل اختبار Worker (HTTP $status): $raw")
+            return JSONObject(raw)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun post(path: String, body: JSONObject): JSONObject {
+        val url = URL(settings.baseUrl.trimEnd('/') + path)
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 30_000
+            readTimeout = 180_000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer ${settings.accessToken}")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val bytes = body.toString().toByteArray(Charsets.UTF_8)
+            connection.setFixedLengthStreamingMode(bytes.size)
+            connection.outputStream.use { it.write(bytes) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val json = runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("error", raw.take(500)) }
+            if (status !in 200..299) {
+                val code = json.optString("error", "HTTP_$status")
+                val kind = when {
+                    status == 429 || code.contains("QUOTA", true) || code.contains("RATE_LIMIT", true) -> AiProviderFailureKind.QUOTA_EXHAUSTED
+                    status == 402 || code.contains("BILLING", true) -> AiProviderFailureKind.BILLING_REQUIRED
+                    status == 401 || code == "UNAUTHORIZED" -> AiProviderFailureKind.AUTHENTICATION
+                    status == 403 -> AiProviderFailureKind.AUTHENTICATION
+                    status == 400 || status == 413 -> AiProviderFailureKind.INVALID_REQUEST
+                    status >= 500 || status == 408 -> AiProviderFailureKind.TEMPORARILY_UNAVAILABLE
+                    else -> AiProviderFailureKind.UNKNOWN
+                }
+                throw AiProviderRequestException(kind, "الخدمة أعادت HTTP $status: ${json.optString("message", code)}")
+            }
+            return json
+        } catch (e: AiProviderRequestException) {
+            throw e
+        } catch (e: Exception) {
+            throw AiProviderRequestException(
+                AiProviderFailureKind.PROVIDER_NETWORK_ERROR,
+                "تعذر الاتصال ببوابة الذكاء الاصطناعي: ${e.message}",
+                e
+            )
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+data class AiTimelineProgress(val message: String, val completed: Int, val total: Int)
+private data class TranscriptPayload(val text: String, val timedText: String)
+
+class AiTimelineProcessor(
+    private val resolver: ContentResolver,
+    private val client: AiGatewayClient
+) {
+    suspend fun analyze(
+        audioUri: Uri,
+        imageUris: List<Uri>,
+        durationMs: Long,
+        preferred: AiProvider,
+        consented: Set<AiProvider>,
+        onProgress: (AiTimelineProgress) -> Unit
+    ): TimelineAnalysis {
+        require(durationMs > 0) { "مدة التسجيل غير صالحة" }
+        require(imageUris.isNotEmpty()) { "اختر صورة واحدة على الأقل" }
+        require(consented.any { it == AiProvider.GEMINI || it == AiProvider.CHATGPT }) {
+            "يجب السماح لـ Gemini أو ChatGPT بتفريغ التسجيل؛ Claude لا يستقبل الصوت الخام في هذا المسار."
+        }
+
+        onProgress(AiTimelineProgress("قراءة التسجيل الصوتي محلياً…", 0, imageUris.size + 1))
+        val audioBytes = resolver.openInputStream(audioUri)?.use { it.readBytes() }
+            ?: error("تعذر فتح التسجيل")
+        require(audioBytes.size <= MAX_AUDIO_BYTES) {
+            "حجم التسجيل أكبر من حد هذه النسخة (25 ميغابايت). قلّل حجمه أو قسّمه إلى أجزاء قبل التحليل."
+        }
+        val audioMime = resolver.getType(audioUri) ?: "audio/mpeg"
+        val audioJson = JSONObject()
+            .put("mimeType", normalizeAudioMime(audioMime))
+            .put("fileName", audioUri.lastPathSegment?.substringAfterLast('/') ?: "recording.mp3")
+            .put("data", Base64.encodeToString(audioBytes, Base64.NO_WRAP))
+
+        val transcriptionProviders = consented.intersect(setOf(AiProvider.GEMINI, AiProvider.CHATGPT))
+        val coordinator = AiProviderFallbackCoordinator()
+        val transcription = coordinator.execute(
+            consentedProviders = transcriptionProviders,
+            preferredProvider = preferred
+        ) { provider ->
+            val route = if (provider == AiProvider.GEMINI) "/v1/transcribe/gemini" else "/v1/transcribe/openai"
+            val result = client.post(route, JSONObject().put("audio", audioJson).put("durationMs", durationMs))
+            parseTranscript(result).also { payload ->
+                if (payload.text.isBlank()) throw AiProviderRequestException(
+                    AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
+                    "لم يرجع محرك التفريغ نصاً صوتياً."
+                )
+            }
+        }
+        val transcript = transcription.value.text
+        val timestampedTranscript = transcription.value.timedText
+        val usedProviders = linkedSetOf(transcription.provider)
+        onProgress(AiTimelineProgress("اكتمل تفريغ الصوت عبر ${transcription.provider.title}. بدء مطابقة الصور…", 1, imageUris.size + 1))
+
+        val cuesByIndex = mutableMapOf<Int, TimelineCue>()
+        val batchSize = 8
+        val batches = imageUris.indices.chunked(batchSize)
+        batches.forEachIndexed { batchNumber, indices ->
+            val imageArray = JSONArray()
+            indices.forEach { index ->
+                onProgress(AiTimelineProgress("ضغط الصورة ${index + 1} من ${imageUris.size}…", batchNumber + 1, batches.size + 1))
+                val image = encodeImage(imageUris[index])
+                imageArray.put(JSONObject().put("mimeType", "image/jpeg").put("data", image))
+            }
+            val body = JSONObject()
+                .put("transcript", timestampedTranscript)
+                .put("durationMs", durationMs)
+                .put("imageOffset", indices.first())
+                .put("totalImages", imageUris.size)
+                .put("images", imageArray)
+            val execution = coordinator.execute(
+                consentedProviders = consented,
+                preferredProvider = preferred
+            ) { provider ->
+                val route = when (provider) {
+                    AiProvider.GEMINI -> "/v1/analyze/gemini"
+                    AiProvider.CHATGPT -> "/v1/analyze/openai"
+                    AiProvider.CLAUDE -> "/v1/analyze/claude"
+                }
+                val response = client.post(route, body)
+                parseCues(response.optString("output"), indices).also { parsed ->
+                    if (parsed.size != indices.size) throw AiProviderRequestException(
+                        AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
+                        "لم يرجع المحرك توقيتاً صالحاً لكل الصور في المجموعة."
+                    )
+                    val previousStart = cuesByIndex[indices.first() - 1]?.startMs
+                    if (previousStart != null && parsed.first().startMs <= previousStart) {
+                        throw AiProviderRequestException(
+                            AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
+                            "أوقات هذه المجموعة لا تتتابع مع المجموعة السابقة."
+                        )
+                    }
+                    if (parsed.zipWithNext().any { (a, b) -> b.startMs <= a.startMs }) {
+                        throw AiProviderRequestException(
+                            AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
+                            "أوقات الصور داخل المجموعة غير متزايدة."
+                        )
+                    }
+                }
+            }
+            usedProviders += execution.attemptedProviders
+            execution.value.forEach { cuesByIndex[it.imageIndex] = it }
+            onProgress(AiTimelineProgress("تمت مطابقة المجموعة ${batchNumber + 1} من ${batches.size}.", batchNumber + 2, batches.size + 1))
+        }
+
+        val starts = (0 until imageUris.size).map { index ->
+            cuesByIndex[index] ?: error("لم يرجع توقيت للصورة رقم ${index + 1}")
+        }.mapIndexed { index, cue ->
+            val start = if (index == 0) 0L else cue.startMs
+            cue.copy(startMs = start, endMs = if (index == imageUris.lastIndex) durationMs else 0L)
+        }
+        val completed = starts.mapIndexed { index, cue ->
+            val end = if (index == starts.lastIndex) durationMs else starts[index + 1].startMs
+            cue.copy(endMs = end)
+        }
+        TimelineValidator.validate(completed, imageUris.size, durationMs)
+        return TimelineAnalysis(usedProviders.last(), completed, transcript, usedProviders.toList())
+    }
+
+    private fun parseTranscript(response: JSONObject): TranscriptPayload {
+        val plain = response.optString("transcript").trim()
+        val segments = response.optJSONArray("segments") ?: JSONArray()
+        val timed = buildList {
+            for (i in 0 until segments.length()) {
+                val segment = segments.optJSONObject(i) ?: continue
+                val start = if (segment.has("startMs")) segment.optLong("startMs") else (segment.optDouble("start", 0.0) * 1000.0).toLong()
+                val end = if (segment.has("endMs")) segment.optLong("endMs") else (segment.optDouble("end", 0.0) * 1000.0).toLong()
+                val text = segment.optString("text").trim()
+                if (text.isNotBlank()) {
+                    add("[${formatClock(start)} - ${formatClock(end)}] ${text}")
+                }
+            }
+        }.joinToString("\n")
+        return TranscriptPayload(plain.ifBlank { timed }, timed.ifBlank { plain })
+    }
+
+    private fun formatClock(ms: Long): String {
+        val safe = ms.coerceAtLeast(0L)
+        val hours = safe / 3_600_000L
+        val minutes = (safe % 3_600_000L) / 60_000L
+        val seconds = (safe % 60_000L) / 1000L
+        val millis = safe % 1000L
+        return "%02d:%02d:%02d.%03d".format(hours, minutes, seconds, millis)
+    }
+
+    private fun parseCues(raw: String, batchIndices: List<Int>): List<TimelineCue> {
+        val cleaned = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val json = JSONObject(cleaned)
+        if (json.has("error")) throw AiProviderRequestException(
+            AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
+            json.optString("error")
+        )
+        val array = json.optJSONArray("cues") ?: throw AiProviderRequestException(
+            AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
+            "استجابة المحرك لا تحتوي على قائمة توقيتات."
+        )
+        val output = mutableListOf<TimelineCue>()
+        for (i in 0 until array.length()) {
+            val cue = array.optJSONObject(i) ?: continue
+            val index = cue.optInt("imageIndex", -1)
+            if (index !in batchIndices) continue
+            val start = cue.optLong("startMs", -1L)
+            if (start < 0L) continue
+            output += TimelineCue(index, start, start, cue.optString("reason", ""))
+        }
+        if (output.size != batchIndices.size || output.map { it.imageIndex }.toSet() != batchIndices.toSet()) {
+            throw AiProviderRequestException(
+                AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
+                "عدد التوقيتات أو فهارس الصور المستلمة غير صحيح."
+            )
+        }
+        return output.sortedBy { it.imageIndex }
+    }
+
+    private fun encodeImage(uri: Uri): String {
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: error("تعذر فتح صورة: $uri")
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / sample > 900 || bounds.outHeight / sample > 900) sample *= 2
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: error("صيغة الصورة غير مدعومة")
+        val output = ByteArrayOutputStream()
+        try {
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 68, output)
+        } finally {
+            bitmap.recycle()
+        }
+        return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+    }
+
+    private fun normalizeAudioMime(mime: String): String = when (mime.lowercase()) {
+        "audio/mp3" -> "audio/mpeg"
+        "audio/m4a", "audio/x-m4a" -> "audio/mp4"
+        "audio/x-wav" -> "audio/wav"
+        else -> mime
+    }
+
+    companion object { private const val MAX_AUDIO_BYTES = 25 * 1024 * 1024 }
+}

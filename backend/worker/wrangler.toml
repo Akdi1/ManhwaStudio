@@ -1,0 +1,8 @@
+name = "manhwa-studio-ai-gateway"
+main = "src/index.ts"
+compatibility_date = "2026-12-26"
+workers_dev = true
+
+[vars]
+GEMINI_MODEL = "gemini-2.5-flash"
+AI_REQUESTS_ENABLED = "false"
