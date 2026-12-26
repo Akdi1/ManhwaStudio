@@ -751,7 +751,7 @@ fun FastReplaceApp(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        (1..10).forEach { number ->
+                        (1..refs.size).forEach { number ->
                             FilterChip(
                                 selected = startImage == number,
                                 onClick = { startImage = number },
