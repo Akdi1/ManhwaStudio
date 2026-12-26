@@ -49,9 +49,12 @@ class AiProviderFallbackCoordinator(
 
     suspend fun <T> execute(
         consentedProviders: Set<AiProvider>,
+        preferredProvider: AiProvider = AiProvider.GEMINI,
         request: suspend (AiProvider) -> T
     ): AiProviderExecution<T> {
-        val eligible = priority.filter { it in consentedProviders }
+        val startIndex = priority.indexOf(preferredProvider).takeIf { it >= 0 } ?: 0
+        val ordered = priority.drop(startIndex) + priority.take(startIndex)
+        val eligible = ordered.filter { it in consentedProviders }
         require(eligible.isNotEmpty()) { "لا توجد موافقة سحابية لأي محرك" }
 
         val attempted = mutableListOf<AiProvider>()
