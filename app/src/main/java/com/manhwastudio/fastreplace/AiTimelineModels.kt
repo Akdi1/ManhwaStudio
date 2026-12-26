@@ -2,14 +2,19 @@ package com.manhwakings.fastreplace
 
 /** Provider-neutral contract for semantic audio-to-image timing. */
 enum class AiProvider(val title: String, val capabilityNote: String) {
-    // Automatic fallback priority: strongest fit for this workflow first.
-    GEMINI("Gemini", "الأولوية الأولى: تحليل الصوت والصور معاً عند دعم ذلك."),
+    GEMINI("Gemini", "الأولوية الأولى: تفريغ الصوت ثم مطابقة الصور دلالياً."),
     CHATGPT("ChatGPT", "الأولوية الثانية: تفريغ التسجيل ثم تحليل النص والصور."),
-    CLAUDE("Claude", "الأولوية الثالثة: تحليل النص والصور باستخدام تفريغ صوتي ذي توقيتات.")
+    CLAUDE("Claude", "الأولوية الثالثة: تحليل النص والصور بعد تفريغ التسجيل.")
 }
 
 data class TimelineCue(val imageIndex: Int, val startMs: Long, val endMs: Long, val reason: String)
-data class TimelineAnalysis(\n    val provider: AiProvider,\n    val cues: List<TimelineCue>,\n    val transcript: String,\n    val providersUsed: List<AiProvider> = listOf(provider)\n)
+
+data class TimelineAnalysis(
+    val provider: AiProvider,
+    val cues: List<TimelineCue>,
+    val transcript: String,
+    val providersUsed: List<AiProvider> = listOf(provider)
+)
 
 /** Rejects output that changes, skips, or reorders the user's images. */
 object TimelineValidator {
