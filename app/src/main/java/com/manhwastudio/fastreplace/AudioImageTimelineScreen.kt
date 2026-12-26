@@ -105,13 +105,13 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                 }
                 item {
                     Divider()
-                    Text("3. اختر محرك الذكاء الاصطناعي", style = MaterialTheme.typography.titleMedium)
+                    Text("3. ترتيب محركات الذكاء الاصطناعي", style = MaterialTheme.typography.titleMedium)
                     ExposedDropdownMenuBox(expanded = providerMenu, onExpandedChange = { providerMenu = !providerMenu }) {
                         OutlinedTextField(
                             value = provider.title,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("المحرك") },
+                            label = { Text("محرك البداية المفضل") },
                             modifier = Modifier.menuAnchor().fillMaxWidth()
                         )
                         ExposedDropdownMenu(expanded = providerMenu, onDismissRequest = { providerMenu = false }) {
@@ -130,10 +130,10 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                     Text("الخصوصية", style = MaterialTheme.typography.titleMedium)
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(checked = cloudConsent, onCheckedChange = { cloudConsent = it })
-                        Text("أوافق على إرسال التسجيل والصور إلى ${provider.title} عند تشغيل التحليل.")
+                        Text("أوافق على إرسال التسجيل والصور إلى Gemini ثم ChatGPT ثم Claude عند الحاجة إلى التبديل التلقائي.")
                     }
                     Text(
-                        "المعالجة المحلية هي الخيار الافتراضي. لن يُرسل أي ملف دون موافقتك الصريحة. لا تُدخل مفاتيح API في هذه الشاشة حالياً.",
+                        "ترتيب التبديل: Gemini ← ChatGPT ← Claude. يمكنك اختيار محرك بداية آخر. لن ينتقل التطبيق إلى محرك آخر إلا إذا شملته موافقتك. لا تُرسل الملفات في هذه النسخة؛ واجهات API لم تُربط بعد.",
                         color = androidx.compose.ui.graphics.Color.LightGray,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -142,7 +142,7 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                             status = when {
                                 audioUri == null || images.isEmpty() -> "اختر التسجيل وصورة واحدة على الأقل."
                                 !cloudConsent -> "لم تمنح موافقتك على الإرسال؛ ستبقى الملفات على الجهاز."
-                                else -> "تم حفظ اختيارك لهذه الجلسة. ربط واجهات API ومحرك التفريغ الصوتي لم يكتمل بعد؛ لم يتم إرسال أي ملف."
+                                else -> "تم حفظ اختيارك لهذه الجلسة. لم يتم إرسال أي ملف؛ ربط واجهات API ومحرك التفريغ الصوتي لم يكتمل بعد."
                             }
                         },
                         enabled = audioUri != null && images.isNotEmpty(),
