@@ -39,16 +39,20 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(audioUri, audioName, durationMs, images, provider) {
-        checkpointStore.save(
-            TimelineCheckpoint(
-                audioUri = audioUri?.toString(),
-                audioName = audioName,
-                durationMs = durationMs,
-                images = images.map { SavedTimelineImage(it.uri.toString(), it.name) },
-                provider = provider,
-                cloudConsent = cloudConsent
+        if (audioUri == null && images.isEmpty()) {
+            checkpointStore.clear()
+        } else {
+            checkpointStore.save(
+                TimelineCheckpoint(
+                    audioUri = audioUri?.toString(),
+                    audioName = audioName,
+                    durationMs = durationMs,
+                    images = images.map { SavedTimelineImage(it.uri.toString(), it.name) },
+                    provider = provider,
+                    cloudConsent = cloudConsent
+                )
             )
-        )
+        }
     }
 
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
