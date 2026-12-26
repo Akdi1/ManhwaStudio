@@ -25,9 +25,10 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
     var audioUri by remember { mutableStateOf(initialCheckpoint?.audioUri?.let { android.net.Uri.parse(it) }) }
     var audioName by remember { mutableStateOf(initialCheckpoint?.audioName ?: "لم يتم اختيار تسجيل") }
     var durationMs by remember { mutableLongStateOf(initialCheckpoint?.durationMs ?: 0L) }
-    var images by remember {
-        mutableStateOf(initialCheckpoint?.images?.map { TimelineImage(android.net.Uri.parse(it.uri), it.name) } ?: emptyList())
-    }
+    val restoredImages: List<TimelineImage> = initialCheckpoint?.images?.map { saved ->
+        TimelineImage(android.net.Uri.parse(saved.uri), saved.name)
+    } ?: emptyList()
+    var images by remember { mutableStateOf<List<TimelineImage>>(restoredImages) }
     var provider by remember { mutableStateOf(initialCheckpoint?.provider ?: AiProvider.GEMINI) }
     var providerMenu by remember { mutableStateOf(false) }
     var cloudConsent by remember { mutableStateOf(false) }
