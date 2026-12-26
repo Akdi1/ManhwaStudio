@@ -2,9 +2,10 @@ package com.manhwakings.fastreplace
 
 /** Provider-neutral contract for semantic audio-to-image timing. */
 enum class AiProvider(val title: String, val capabilityNote: String) {
-    CHATGPT("ChatGPT", "يحتاج إلى تفريغ التسجيل أولاً، ثم تحليل النص والصور. التسجيلات الطويلة تُقسّم إلى مقاطع."),
-    GEMINI("Gemini", "يدعم تحليل الصوت والصور معاً؛ تُرسل الملفات فقط بعد موافقتك."),
-    CLAUDE("Claude", "يحلل النص والصور؛ يحتاج إلى نص مفرّغ بتوقيتات من محرك تفريغ منفصل.")
+    // Automatic fallback priority: strongest fit for this workflow first.
+    GEMINI("Gemini", "الأولوية الأولى: تحليل الصوت والصور معاً عند دعم ذلك."),
+    CHATGPT("ChatGPT", "الأولوية الثانية: تفريغ التسجيل ثم تحليل النص والصور."),
+    CLAUDE("Claude", "الأولوية الثالثة: تحليل النص والصور باستخدام تفريغ صوتي ذي توقيتات.")
 }
 
 data class TimelineCue(val imageIndex: Int, val startMs: Long, val endMs: Long, val reason: String)
