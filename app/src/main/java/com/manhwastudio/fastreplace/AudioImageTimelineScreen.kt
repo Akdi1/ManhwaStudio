@@ -1,5 +1,6 @@
 package com.manhwakings.fastreplace
 
+import android.content.Intent
 import android.media.MediaMetadataRetriever
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,17 +20,42 @@ private data class TimelineImage(val uri: android.net.Uri, val name: String)
 @Composable
 fun AudioImageTimelineScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    var audioUri by remember { mutableStateOf<android.net.Uri?>(null) }
-    var audioName by remember { mutableStateOf("لم يتم اختيار تسجيل") }
-    var durationMs by remember { mutableLongStateOf(0L) }
-    var images by remember { mutableStateOf<List<TimelineImage>>(emptyList()) }
-    var provider by remember { mutableStateOf(AiProvider.GEMINI) }
+    val checkpointStore = remember { TimelineCheckpointStore(context) }
+    val initialCheckpoint = remember { checkpointStore.load() }
+    var audioUri by remember { mutableStateOf(initialCheckpoint?.audioUri?.let { android.net.Uri.parse(it) }) }
+    var audioName by remember { mutableStateOf(initialCheckpoint?.audioName ?: "لم يتم اختيار تسجيل") }
+    var durationMs by remember { mutableLongStateOf(initialCheckpoint?.durationMs ?: 0L) }
+    var images by remember {
+        mutableStateOf(initialCheckpoint?.images?.map { TimelineImage(android.net.Uri.parse(it.uri), it.name) } ?: emptyList())
+    }
+    var provider by remember { mutableStateOf(initialCheckpoint?.provider ?: AiProvider.GEMINI) }
     var providerMenu by remember { mutableStateOf(false) }
     var cloudConsent by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("اختر التسجيل والصور، ثم راجع إعدادات الذكاء الاصطناعي.") }
+    var status by remember {
+        mutableStateOf(
+            if (initialCheckpoint != null) "تم استعادة اختياراتك السابقة. راجع الملفات قبل المتابعة؛ الموافقة السحابية تحتاج تأكيداً جديداً."
+            else "اختر التسجيل والصور، ثم راجع إعدادات الذكاء الاصطناعي."
+        )
+    }
 
-    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    LaunchedEffect(audioUri, audioName, durationMs, images, provider) {
+        checkpointStore.save(
+            TimelineCheckpoint(
+                audioUri = audioUri?.toString(),
+                audioName = audioName,
+                durationMs = durationMs,
+                images = images.map { SavedTimelineImage(it.uri.toString(), it.name) },
+                provider = provider,
+                cloudConsent = cloudConsent
+            )
+        )
+    }
+
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(context, uri)
@@ -44,6 +70,11 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
     }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
+            uris.forEach { uri ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
             images = uris.mapIndexed { i, uri ->
                 TimelineImage(uri, uri.lastPathSegment?.substringAfterLast('/') ?: "صورة ${i + 1}")
             }
@@ -71,7 +102,7 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                     )
                 }
                 item {
-                    Button(onClick = { audioPicker.launch("audio/*") }, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
                         Text("1. اختيار التسجيل الصوتي")
                     }
                     Text(audioName, color = androidx.compose.ui.graphics.Color.White)
@@ -137,12 +168,26 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                         color = androidx.compose.ui.graphics.Color.LightGray,
                         style = MaterialTheme.typography.bodySmall
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                checkpointStore.clear()
+                                audioUri = null
+                                audioName = "لم يتم اختيار تسجيل"
+                                durationMs = 0L
+                                images = emptyList()
+                                provider = AiProvider.GEMINI
+                                cloudConsent = false
+                                status = "تم مسح الاختيارات المحفوظة."
+                            }
+                        ) { Text("مسح الاختيارات المحفوظة") }
+                    }
                     Button(
                         onClick = {
                             status = when {
                                 audioUri == null || images.isEmpty() -> "اختر التسجيل وصورة واحدة على الأقل."
                                 !cloudConsent -> "لم تمنح موافقتك على الإرسال؛ ستبقى الملفات على الجهاز."
-                                else -> "تم حفظ اختيارك لهذه الجلسة. لم يتم إرسال أي ملف؛ ربط واجهات API ومحرك التفريغ الصوتي لم يكتمل بعد."
+                                else -> "تم حفظ الاختيارات. لا توجد واجهات API متصلة بعد؛ لم يتم إرسال أي ملف."
                             }
                         },
                         enabled = audioUri != null && images.isNotEmpty(),
