@@ -158,11 +158,7 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                     AiGatewayClient(AiGatewaySettings(workerUrl.trim().trimEnd('/'), accessToken.trim())).health()
                 }
                 val providers = health.optJSONObject("providers") ?: JSONObject()
-                val configured = listOf(
-                    "Gemini" to providers.optBoolean("gemini"),
-                    "ChatGPT" to providers.optBoolean("openai"),
-                    "Claude" to providers.optBoolean("claude")
-                ).filter { it.second }.joinToString("، ") { it.first }.ifBlank { "لا توجد مفاتيح مزودين" }
+                val configured = if (providers.optBoolean("gemini")) "Gemini" else "لا يوجد مفتاح Gemini"
                 status = "Worker متصل ورمز الوصول صحيح. المحركات المضبوطة: $configured. طلبات AI مفعلة: ${health.optBoolean("aiRequestsEnabled")}."
             } catch (e: Exception) {
                 status = e.message ?: "فشل اختبار الاتصال."
@@ -186,8 +182,8 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
             status = "اختر المحركات التي تسمح لها باستلام بيانات هذه المهمة."
             return
         }
-        if (consentedProviders.none { it == AiProvider.GEMINI || it == AiProvider.CHATGPT }) {
-            status = "Claude لا يفرّغ الصوت الخام في هذا المسار. اسمح لـ Gemini أو ChatGPT بالتفريغ أيضاً."
+        if (AiProvider.GEMINI !in consentedProviders) {
+            status = "في وضع 0 درهم، لا يوجد محرك مسموح به. لا تُفعّل طلبات السحابة إلا بعد التأكد من أن استخدام Gemini مجاني في حسابك."
             return
         }
         busy = true
@@ -283,24 +279,14 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                 item {
                     Divider()
                     Text("3. محرك البداية", style = MaterialTheme.typography.titleMedium)
-                    ExposedDropdownMenuBox(expanded = providerMenu, onExpandedChange = { providerMenu = !providerMenu }) {
-                        OutlinedTextField(
-                            value = provider.title,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("المحرك المفضل") },
-                            modifier = Modifier.menuAnchor().fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(expanded = providerMenu, onDismissRequest = { providerMenu = false }) {
-                            AiProvider.values().forEach { option ->
-                                DropdownMenuItem(text = { Text(option.title) }, onClick = {
-                                    provider = option
-                                    providerMenu = false
-                                })
-                            }
-                        }
-                    }
-                    Text("الأولوية الافتراضية: Gemini ثم ChatGPT ثم Claude. اختيار محرك بداية يغيّر نقطة الانطلاق فقط.", color = androidx.compose.ui.graphics.Color.LightGray)
+                    OutlinedTextField(
+                        value = "Gemini (الخيار الوحيد في وضع 0 درهم)",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("محرك التحليل") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("تم إيقاف OpenAI وClaude API لتجنب الخدمات التي قد تتطلب الدفع. Gemini نفسه لا يُستخدم إلا بعد التأكد من توفر مستوى مجاني وعدم تفعيل فوترة مدفوعة.", color = androidx.compose.ui.graphics.Color.LightGray)
                 }
                 item {
                     Divider()
@@ -339,22 +325,20 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                 item {
                     Divider()
                     Text("5. الموافقة على مشاركة البيانات", style = MaterialTheme.typography.titleMedium)
-                    AiProvider.values().forEach { option ->
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = option in consentedProviders,
-                                enabled = !busy,
-                                onCheckedChange = { checked ->
-                                    consentedProviders = if (checked) consentedProviders + option else consentedProviders - option
-                                }
-                            )
-                            Column {
-                                Text("أسمح لـ ${option.title} باستلام بيانات هذه المهمة")
-                                Text(option.capabilityNote, color = androidx.compose.ui.graphics.Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = AiProvider.GEMINI in consentedProviders,
+                            enabled = !busy,
+                            onCheckedChange = { checked ->
+                                consentedProviders = if (checked) setOf(AiProvider.GEMINI) else emptySet()
                             }
+                        )
+                        Column {
+                            Text("أسمح لـ Gemini باستلام التسجيل والصور لهذه المهمة")
+                            Text("لا توافق إلا بعد التحقق من أن حساب Gemini يستخدم المستوى المجاني دون فوترة.", color = androidx.compose.ui.graphics.Color.LightGray, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    Text("الموافقة لا تُحفظ بعد إغلاق الشاشة. التفريغ الصوتي يحتاج Gemini أو ChatGPT؛ Claude يحلل النص والصور فقط. قد تترتب رسوم على استخدام مفاتيح API الخاصة بك.", color = androidx.compose.ui.graphics.Color(0xFFFFC64A), style = MaterialTheme.typography.bodySmall)
+                    Text("OpenAI وClaude API معطلان في وضع 0 درهم. الموافقة لا تُحفظ بعد إغلاق الشاشة. طلبات Worker تبقى معطلة افتراضياً.", color = androidx.compose.ui.graphics.Color(0xFFFFC64A), style = MaterialTheme.typography.bodySmall)
                 }
                 item {
                     Button(
