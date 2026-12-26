@@ -79,9 +79,9 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                     images = images.map { SavedTimelineImage(it.uri.toString(), it.name) },
                     provider = provider,
                     cloudConsent = false,
-                    transcript = analysis?.transcript ?: initialCheckpoint?.transcript.orEmpty(),
+                    transcript = analysis?.transcript.orEmpty(),
                     completedStage = if (analysis != null) "ANALYSIS_READY_FOR_REVIEW" else "INPUTS_SELECTED",
-                    cues = analysis?.cues ?: initialCheckpoint?.cues.orEmpty()
+                    cues = analysis?.cues.orEmpty()
                 )
             )
         }
