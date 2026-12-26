@@ -129,7 +129,9 @@ async function openAiTranscribe(body: JsonBody, env: Env): Promise<Response> {
   if (bytes.byteLength > 25 * 1024 * 1024) return reply(413, { error: "OPENAI_AUDIO_LIMIT", message: "التسجيل أكبر من حد OpenAI لهذه الواجهة." });
   const form = new FormData();
   const ext = body.audio.fileName?.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "mp3";
-  const audioBuffer = new ArrayBuffer(bytes.byteLength);\n  new Uint8Array(audioBuffer).set(bytes);\n  form.append("file", new Blob([audioBuffer], { type: body.audio.mimeType }), `recording.${ext}`);
+  const audioBuffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(audioBuffer).set(bytes);
+  form.append("file", new Blob([audioBuffer], { type: body.audio.mimeType }), `recording.${ext}`);
   form.append("model", "whisper-1");
   form.append("response_format", "verbose_json");
   const upstream = await fetch("https://api.openai.com/v1/audio/transcriptions", {
