@@ -6,6 +6,10 @@ on:
   push:
     branches:
       - main
+      - feature/provider-switch-local-first
+  pull_request:
+    branches:
+      - main
 
 jobs:
   build:
