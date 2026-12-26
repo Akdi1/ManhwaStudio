@@ -321,9 +321,10 @@ fun FastReplaceApp(
                         }
 
                         refs = result.first
+                        val inventory = KineMasterTimelineInspector.inspect(result.second)
 
                         status =
-                            "تم العثور على ${result.first.size} صورة مرتبطة بالمشروع. اختر الصور الجديدة."
+                            "فحص القالب: ${inventory.imageLayers} طبقة صور، ${inventory.audioLayers} طبقة صوت، و${inventory.otherLayers} طبقات أخرى. اختر صورة البداية والصور الجديدة. لم يتم تعديل التوقيتات أو القالب الأصلي."
                     } catch (e: Exception) {
                         status = "تعذر قراءة المشروع: ${e.message}"
                     }
