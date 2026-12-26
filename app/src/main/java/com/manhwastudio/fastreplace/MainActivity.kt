@@ -279,7 +279,8 @@ data class PickedImage(
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composablefun FastReplaceApp(
+@Composable
+fun FastReplaceApp(
     resolver: ContentResolver,
     onBack: () -> Unit
 ) {
