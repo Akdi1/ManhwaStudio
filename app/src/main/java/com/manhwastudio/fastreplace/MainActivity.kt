@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManhwaStudioApp(resolver: ContentResolver) {
     var screen by remember { mutableStateOf("home") }
