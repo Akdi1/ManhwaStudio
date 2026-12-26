@@ -1,11 +1,9 @@
 package com.manhwakings.fastreplace
 
 import android.content.Context
-import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Small durable checkpoint for the user's selected inputs and review progress. */
 data class SavedTimelineImage(val uri: String, val name: String)
 
 data class TimelineCheckpoint(
@@ -16,7 +14,8 @@ data class TimelineCheckpoint(
     val provider: AiProvider = AiProvider.GEMINI,
     val cloudConsent: Boolean = false,
     val transcript: String = "",
-    val completedStage: String = "INPUTS_SELECTED"
+    val completedStage: String = "INPUTS_SELECTED",
+    val cues: List<TimelineCue> = emptyList()
 )
 
 class TimelineCheckpointStore(context: Context) {
@@ -30,15 +29,25 @@ class TimelineCheckpointStore(context: Context) {
         checkpoint.images.forEach { image ->
             imageArray.put(JSONObject().put("uri", image.uri).put("name", image.name))
         }
+        val cueArray = JSONArray()
+        checkpoint.cues.forEach { cue ->
+            cueArray.put(
+                JSONObject()
+                    .put("imageIndex", cue.imageIndex)
+                    .put("startMs", cue.startMs)
+                    .put("endMs", cue.endMs)
+                    .put("reason", cue.reason)
+            )
+        }
         val json = JSONObject()
             .put("audioUri", checkpoint.audioUri)
             .put("audioName", checkpoint.audioName)
             .put("durationMs", checkpoint.durationMs)
             .put("images", imageArray)
             .put("provider", checkpoint.provider.name)
-            .put("cloudConsent", checkpoint.cloudConsent)
             .put("transcript", checkpoint.transcript)
             .put("completedStage", checkpoint.completedStage)
+            .put("cues", cueArray)
         prefs.edit().putString(KEY_CHECKPOINT, json.toString()).apply()
     }
 
@@ -51,7 +60,23 @@ class TimelineCheckpointStore(context: Context) {
                 for (i in 0 until imageArray.length()) {
                     val item = imageArray.optJSONObject(i) ?: continue
                     val uri = item.optString("uri")
-                    if (uri.isNotBlank()) add(SavedTimelineImage(uri, item.optString("name", "صورة ${i + 1}")))
+                    if (uri.isNotBlank()) {
+                        add(SavedTimelineImage(uri, item.optString("name", "صورة ${i + 1}")))
+                    }
+                }
+            }
+            val cueArray = json.optJSONArray("cues") ?: JSONArray()
+            val cues = buildList {
+                for (i in 0 until cueArray.length()) {
+                    val item = cueArray.optJSONObject(i) ?: continue
+                    add(
+                        TimelineCue(
+                            item.optInt("imageIndex"),
+                            item.optLong("startMs"),
+                            item.optLong("endMs"),
+                            item.optString("reason")
+                        )
+                    )
                 }
             }
             val provider = runCatching {
@@ -63,10 +88,10 @@ class TimelineCheckpointStore(context: Context) {
                 durationMs = json.optLong("durationMs", 0L),
                 images = images,
                 provider = provider,
-                // Consent is deliberately never restored: ask again for every new processing session.
                 cloudConsent = false,
                 transcript = json.optString("transcript", ""),
-                completedStage = json.optString("completedStage", "INPUTS_SELECTED")
+                completedStage = json.optString("completedStage", "INPUTS_SELECTED"),
+                cues = cues
             )
         } catch (_: Exception) {
             null
@@ -77,7 +102,5 @@ class TimelineCheckpointStore(context: Context) {
         prefs.edit().remove(KEY_CHECKPOINT).apply()
     }
 
-    companion object {
-        private const val KEY_CHECKPOINT = "checkpoint"
-    }
+    companion object { private const val KEY_CHECKPOINT = "checkpoint" }
 }
