@@ -63,10 +63,14 @@ Claude لا يستقبل الصوت الخام في هذا المسار؛ يلز
 
 ## النشر
 
-بعد إعداد الأسرار، حدود الاستخدام، والموافقة على تفعيل استهلاك API:
+أضفت سير عمل نشر يدوي في GitHub باسم **Deploy ManhwaStudio AI Worker**. لتفعيله:
 
-```bash
-npx wrangler deploy
-```
+1. من GitHub افتح المستودع ثم Settings → Secrets and variables → Actions.
+2. أضف سرين فقط للنشر: `CLOUDFLARE_API_TOKEN` و`CLOUDFLARE_ACCOUNT_ID`. أنشئ Cloudflare API Token بصلاحية تعديل Workers Scripts للحساب المقصود فقط.
+3. لا تضع مفاتيح Gemini أو OpenAI أو Claude في GitHub. أضفها مباشرة من Cloudflare Dashboard داخل إعدادات Worker → Settings → Variables and Secrets كـ Secrets، مع `APP_ACCESS_TOKEN`.
+4. افتح Actions → Deploy ManhwaStudio AI Worker → Run workflow، واختر الفرع `feature/provider-switch-local-first` ثم أكد النشر باختيار yes.
+5. بعد النشر انسخ عنوان Worker، وأدخل العنوان ورمز الوصول في التطبيق، ثم استخدم «اختبار اتصال Worker».
 
-ثم غيّر `AI_REQUESTS_ENABLED` إلى `true` في إعدادات Worker/ملف الإعداد وانشر النسخة الجديدة. لا تفعل ذلك قبل معرفة التكلفة المتوقعة.
+النشر لا يفعّل طلبات المزودين؛ تبقى `AI_REQUESTS_ENABLED=false`. بعد مراجعة الأسعار وحدود الاستخدام والموافقة الصريحة على استهلاك الرصيد، غيّر القيمة إلى `true` في `wrangler.toml` ثم أعد تشغيل سير عمل النشر. لا تفعل ذلك قبل معرفة التكلفة المتوقعة.
+
+يمكن أيضاً النشر محلياً من هذا المجلد عبر `npx wrangler deploy` بعد `npx wrangler login`، لكن لا حاجة إلى وضع أي مفاتيح API في ملفات المشروع.
