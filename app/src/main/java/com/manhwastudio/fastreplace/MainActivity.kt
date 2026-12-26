@@ -645,10 +645,12 @@ fun FastReplaceApp(
                         fontWeight = FontWeight.SemiBold
                     )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        (1..5).forEach { number ->
+                        (1..10).forEach { number ->
                             FilterChip(
                                 selected = startImage == number,
                                 onClick = { startImage = number },
