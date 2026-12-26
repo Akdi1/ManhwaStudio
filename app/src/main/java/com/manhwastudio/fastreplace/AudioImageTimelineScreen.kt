@@ -130,7 +130,7 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                     Text("الخصوصية", style = MaterialTheme.typography.titleMedium)
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(checked = cloudConsent, onCheckedChange = { cloudConsent = it })
-                        Text("أوافق على إرسال التسجيل والصور إلى Gemini ثم ChatGPT ثم Claude عند الحاجة إلى التبديل التلقائي.")
+                        Text("أوافق على إرسال التسجيل والصور إلى المحركات الثلاثة حسب ترتيب الأولوية، عند الحاجة إلى التبديل التلقائي.")
                     }
                     Text(
                         "ترتيب التبديل: Gemini ← ChatGPT ← Claude. يمكنك اختيار محرك بداية آخر. لن ينتقل التطبيق إلى محرك آخر إلا إذا شملته موافقتك. لا تُرسل الملفات في هذه النسخة؛ واجهات API لم تُربط بعد.",
