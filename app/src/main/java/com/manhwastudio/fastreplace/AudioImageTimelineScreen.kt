@@ -15,6 +15,7 @@ import coil.compose.AsyncImage
 
 private data class TimelineImage(val uri: android.net.Uri, val name: String)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AudioImageTimelineScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -22,7 +23,10 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
     var audioName by remember { mutableStateOf("لم يتم اختيار تسجيل") }
     var durationMs by remember { mutableLongStateOf(0L) }
     var images by remember { mutableStateOf<List<TimelineImage>>(emptyList()) }
-    var status by remember { mutableStateOf("اختر التسجيل ثم الصور بالترتيب الذي تريده.") }
+    var provider by remember { mutableStateOf(AiProvider.GEMINI) }
+    var providerMenu by remember { mutableStateOf(false) }
+    var cloudConsent by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("اختر التسجيل والصور، ثم راجع إعدادات الذكاء الاصطناعي.") }
 
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -40,8 +44,10 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
     }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
-            images = uris.mapIndexed { i, uri -> TimelineImage(uri, uri.lastPathSegment?.substringAfterLast('/') ?: "صورة ${i + 1}") }
-            status = "تم تحميل ${uris.size} صورة. يمكنك تعديل ترتيبها."
+            images = uris.mapIndexed { i, uri ->
+                TimelineImage(uri, uri.lastPathSegment?.substringAfterLast('/') ?: "صورة ${i + 1}")
+            }
+            status = "تم تحميل ${uris.size} صورة. ترتيبها الحالي هو ترتيب اختيارك."
         }
     }
     fun time(ms: Long): String {
@@ -59,15 +65,22 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                 item {
                     OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("العودة") }
                     Text("مزامنة الصور مع التسجيل", style = MaterialTheme.typography.headlineSmall)
-                    Text("أنت تحدد ترتيب الصور. هذه المرحلة تجهز المدخلات فقط؛ تحليل الكلام الدلالي بالذكاء الاصطناعي لم يُربط بعد.", color = androidx.compose.ui.graphics.Color.LightGray)
+                    Text(
+                        "ترتيب الصور يبقى كما حددته أنت. الذكاء الاصطناعي يحدد أوقات الظهور والاختفاء فقط.",
+                        color = androidx.compose.ui.graphics.Color.LightGray
+                    )
                 }
                 item {
-                    Button(onClick = { audioPicker.launch("audio/*") }, modifier = Modifier.fillMaxWidth()) { Text("1. اختيار التسجيل الصوتي") }
+                    Button(onClick = { audioPicker.launch("audio/*") }, modifier = Modifier.fillMaxWidth()) {
+                        Text("1. اختيار التسجيل الصوتي")
+                    }
                     Text(audioName, color = androidx.compose.ui.graphics.Color.White)
                     if (durationMs > 0) Text("المدة: ${time(durationMs)}", color = androidx.compose.ui.graphics.Color(0xFFFFC64A))
                 }
                 item {
-                    Button(onClick = { imagePicker.launch(arrayOf("image/*")) }, enabled = audioUri != null, modifier = Modifier.fillMaxWidth()) { Text("2. اختيار الصور بالترتيب") }
+                    Button(onClick = { imagePicker.launch(arrayOf("image/*")) }, enabled = audioUri != null, modifier = Modifier.fillMaxWidth()) {
+                        Text("2. اختيار الصور بالترتيب")
+                    }
                     Text("عدد الصور: ${images.size}", color = androidx.compose.ui.graphics.Color.White)
                 }
                 itemsIndexed(images) { index, image ->
@@ -91,11 +104,50 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                     }
                 }
                 item {
-                    Button(onClick = {
-                        status = if (durationMs > 0 && images.isNotEmpty())
-                            "المدخلات جاهزة. يلزم الآن دمج محرك تفريغ صوتي بتوقيتات وتحليل دلالي قبل توليد أوقات ظهور الصور."
-                        else "اختر تسجيلاً وصورة واحدة على الأقل."
-                    }, modifier = Modifier.fillMaxWidth()) { Text("فحص المدخلات") }
+                    Divider()
+                    Text("3. اختر محرك الذكاء الاصطناعي", style = MaterialTheme.typography.titleMedium)
+                    ExposedDropdownMenuBox(expanded = providerMenu, onExpandedChange = { providerMenu = !providerMenu }) {
+                        OutlinedTextField(
+                            value = provider.title,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("المحرك") },
+                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(expanded = providerMenu, onDismissRequest = { providerMenu = false }) {
+                            AiProvider.values().forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.title) },
+                                    onClick = { provider = option; providerMenu = false }
+                                )
+                            }
+                        }
+                    }
+                    Text(provider.capabilityNote, color = androidx.compose.ui.graphics.Color.LightGray)
+                }
+                item {
+                    Divider()
+                    Text("الخصوصية", style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked = cloudConsent, onCheckedChange = { cloudConsent = it })
+                        Text("أوافق على إرسال التسجيل والصور إلى ${provider.title} عند تشغيل التحليل.")
+                    }
+                    Text(
+                        "المعالجة المحلية هي الخيار الافتراضي. لن يُرسل أي ملف دون موافقتك الصريحة. لا تُدخل مفاتيح API في هذه الشاشة حالياً.",
+                        color = androidx.compose.ui.graphics.Color.LightGray,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        onClick = {
+                            status = when {
+                                audioUri == null || images.isEmpty() -> "اختر التسجيل وصورة واحدة على الأقل."
+                                !cloudConsent -> "لم تمنح موافقتك على الإرسال؛ ستبقى الملفات على الجهاز."
+                                else -> "تم حفظ اختيارك لهذه الجلسة. ربط واجهات API ومحرك التفريغ الصوتي لم يكتمل بعد؛ لم يتم إرسال أي ملف."
+                            }
+                        },
+                        enabled = audioUri != null && images.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("تأكيد إعدادات التحليل") }
                     Text(status, color = androidx.compose.ui.graphics.Color(0xFFFFC64A))
                 }
             }
