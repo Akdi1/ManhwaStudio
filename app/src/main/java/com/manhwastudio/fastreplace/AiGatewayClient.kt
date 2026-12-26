@@ -227,11 +227,24 @@ class AiTimelineProcessor(
                     AiProvider.CLAUDE -> "/v1/analyze/claude"
                 }
                 val response = client.post(route, body)
-                parseCues(response.optString("output"), indices, imageUris.size).also { parsed ->
+                parseCues(response.optString("output"), indices).also { parsed ->
                     if (parsed.size != indices.size) throw AiProviderRequestException(
-                        AiProviderFailureKind.INVALID_REQUEST,
-                        "لم يرجع المحرك توقيتاً لكل الصور في المجموعة."
+                        AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
+                        "لم يرجع المحرك توقيتاً صالحاً لكل الصور في المجموعة."
                     )
+                    val previousStart = cuesByIndex[indices.first() - 1]?.startMs
+                    if (previousStart != null && parsed.first().startMs <= previousStart) {
+                        throw AiProviderRequestException(
+                            AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
+                            "أوقات هذه المجموعة لا تتتابع مع المجموعة السابقة."
+                        )
+                    }
+                    if (parsed.zipWithNext().any { (a, b) -> b.startMs <= a.startMs }) {
+                        throw AiProviderRequestException(
+                            AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
+                            "أوقات الصور داخل المجموعة غير متزايدة."
+                        )
+                    }
                 }
             }
             usedProviders += execution.attemptedProviders
@@ -279,16 +292,16 @@ class AiTimelineProcessor(
         return "%02d:%02d:%02d.%03d".format(hours, minutes, seconds, millis)
     }
 
-    private fun parseCues(raw: String, batchIndices: List<Int>, totalImages: Int): List<TimelineCue> {
+    private fun parseCues(raw: String, batchIndices: List<Int>): List<TimelineCue> {
         val cleaned = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         val json = JSONObject(cleaned)
         if (json.has("error")) throw AiProviderRequestException(
-            AiProviderFailureKind.INVALID_REQUEST,
+            AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
             json.optString("error")
         )
         val array = json.optJSONArray("cues") ?: throw AiProviderRequestException(
-            AiProviderFailureKind.INVALID_REQUEST,
-            "استجابة المحرك لا تحتوي على قائمة cues."
+            AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
+            "استجابة المحرك لا تحتوي على قائمة توقيتات."
         )
         val output = mutableListOf<TimelineCue>()
         for (i in 0 until array.length()) {
@@ -299,10 +312,12 @@ class AiTimelineProcessor(
             if (start < 0L) continue
             output += TimelineCue(index, start, start, cue.optString("reason", ""))
         }
-        if (output.size != batchIndices.size) throw AiProviderRequestException(
-            AiProviderFailureKind.INVALID_REQUEST,
-            "عدد التوقيتات المستلمة لا يطابق الصور المرسلة."
-        )
+        if (output.size != batchIndices.size || output.map { it.imageIndex }.toSet() != batchIndices.toSet()) {
+            throw AiProviderRequestException(
+                AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
+                "عدد التوقيتات أو فهارس الصور المستلمة غير صحيح."
+            )
+        }
         return output.sortedBy { it.imageIndex }
     }
 
