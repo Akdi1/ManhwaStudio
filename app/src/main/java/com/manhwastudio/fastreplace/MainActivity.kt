@@ -290,6 +290,15 @@ fun FastReplaceApp(
 
     var projectUri by remember { mutableStateOf<Uri?>(null) }
     var projectName by remember { mutableStateOf("") }
+    val templatesDir = remember(context) {
+        File(context.filesDir, "saved_kine_templates").apply { mkdirs() }
+    }
+    var savedTemplates by remember {
+        mutableStateOf(templatesDir.listFiles()?.filter {
+            it.isFile && it.extension.equals("kine", true)
+        }?.sortedBy { it.name.lowercase(Locale.ROOT) } ?: emptyList())
+    }
+    var savingTemplate by remember { mutableStateOf(false) }
     var refs by remember { mutableStateOf<List<AssetRef>>(emptyList()) }
     var images by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
     var selectionOrder by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
@@ -514,21 +523,100 @@ fun FastReplaceApp(
                     }
                 }
 
+                if (savedTemplates.isNotEmpty()) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("قوالبي المحفوظة", fontWeight = FontWeight.Bold)
+                            Text("اختر قالباً محفوظاً سابقاً لبدء حلقة جديدة دون إعادة استيراده.", fontSize = 12.sp, color = Color.Gray)
+                            savedTemplates.forEach { template ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Movie, null, tint = Color(0xFF7654A6))
+                                    Text(template.nameWithoutExtension, Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1)
+                                    TextButton(enabled = !busy, onClick = {
+                                        val uri = Uri.fromFile(template)
+                                        projectUri = uri
+                                        projectName = template.name
+                                        busy = true
+                                        status = "جارٍ فتح القالب المحفوظ وفحصه…"
+                                        scope.launch {
+                                            try {
+                                                val result = withContext(Dispatchers.IO) { ProjectEngine.scan(resolver, uri) }
+                                                refs = result.first
+                                                startImage = 1
+                                                val inventory = KineMasterTimelineInspector.inspect(result.second)
+                                                status = "تم فتح القالب المحفوظ: ${inventory.imageLayers} صورة و${inventory.audioLayers} صوت. الأصل المحفوظ لم يتغير."
+                                            } catch (e: Exception) {
+                                                status = "تعذر فتح القالب المحفوظ: ${e.message}"
+                                            }
+                                            busy = false
+                                        }
+                                    }) { Text("استخدام") }
+                                    IconButton(enabled = !busy, onClick = {
+                                        template.delete()
+                                        savedTemplates = templatesDir.listFiles()?.filter { it.isFile && it.extension.equals("kine", true) }?.sortedBy { it.name.lowercase(Locale.ROOT) } ?: emptyList()
+                                        if (projectUri == Uri.fromFile(template)) {
+                                            projectUri = null
+                                            projectName = ""
+                                            refs = emptyList()
+                                        }
+                                    }) { Icon(Icons.Default.DeleteOutline, "حذف القالب المحفوظ") }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Button(
-                    onClick = {
-                        projectPicker.launch(arrayOf("*/*"))
-                    },
+                    onClick = { projectPicker.launch(arrayOf("*/*")) },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !busy
                 ) {
                     Icon(Icons.Default.FolderOpen, null)
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (projectName.isBlank())
-                            "1. اختر ملف مشروع .kine"
-                        else
-                            "المشروع: $projectName"
-                    )
+                    Text(if (projectName.isBlank()) "استيراد قالب KineMaster جديد" else "القالب الحالي: $projectName")
+                }
+
+                if (projectUri != null) {
+                    OutlinedButton(
+                        onClick = {
+                            val sourceUri = projectUri
+                            if (sourceUri != null && !savingTemplate) {
+                                savingTemplate = true
+                                busy = true
+                                status = "جارٍ حفظ نسخة مستقلة من القالب داخل ManhwaStudio…"
+                                scope.launch {
+                                    try {
+                                        val saved = withContext(Dispatchers.IO) {
+                                            val base = projectName.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9 _-]"), "_").trim().ifBlank { "KineMaster_Template" }
+                                            var destination = File(templatesDir, "$base.kine")
+                                            var suffix = 2
+                                            while (destination.exists()) {
+                                                destination = File(templatesDir, "${base}_$suffix.kine")
+                                                suffix++
+                                            }
+                                            resolver.openInputStream(sourceUri)?.use { input ->
+                                                destination.outputStream().buffered().use { output -> input.copyTo(output) }
+                                            } ?: error("تعذر قراءة ملف القالب")
+                                            destination
+                                        }
+                                        savedTemplates = templatesDir.listFiles()?.filter { it.isFile && it.extension.equals("kine", true) }?.sortedBy { it.name.lowercase(Locale.ROOT) } ?: emptyList()
+                                        status = "تم حفظ القالب محلياً باسم ${saved.name}. يمكنك استخدامه في الحلقات القادمة دون إعادة رفعه."
+                                    } catch (e: Exception) {
+                                        status = "تعذر حفظ القالب: ${e.message}"
+                                    } finally {
+                                        savingTemplate = false
+                                        busy = false
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy && !savingTemplate
+                    ) {
+                        Icon(Icons.Default.BookmarkAdd, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (savingTemplate) "جارٍ حفظ القالب…" else "حفظ هذا القالب على الجهاز")
+                    }
                 }
 
                 if (refs.isNotEmpty()) {
