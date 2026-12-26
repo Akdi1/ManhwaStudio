@@ -792,7 +792,7 @@ object ProjectEngine {
         val temp = File.createTempFile("km_replace", ".kine")
         val temporaryVideoFiles = mutableListOf<File>()
 
-        try {
+        return try {
             resolver.openInputStream(source)!!.use { input ->
                 temp.outputStream().use { input.copyTo(it) }
             }
