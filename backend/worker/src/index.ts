@@ -241,7 +241,21 @@ export default {
     }
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      return reply(200, { ok: true, service: "manhwa-studio-ai-gateway" });
+      if (!env.APP_ACCESS_TOKEN) return reply(503, { error: "GATEWAY_AUTH_NOT_CONFIGURED" });
+      const healthAuth = request.headers.get("authorization") ?? "";
+      if (!healthAuth.startsWith("Bearer ") || !safeEqual(healthAuth.slice(7), env.APP_ACCESS_TOKEN)) {
+        return reply(401, { error: "UNAUTHORIZED" });
+      }
+      return reply(200, {
+        ok: true,
+        service: "manhwa-studio-ai-gateway",
+        aiRequestsEnabled: env.AI_REQUESTS_ENABLED === "true",
+        providers: {
+          gemini: Boolean(env.GEMINI_API_KEY),
+          openai: Boolean(env.OPENAI_API_KEY),
+          claude: Boolean(env.ANTHROPIC_API_KEY)
+        }
+      });
     }
     if (request.method !== "POST") return reply(405, { error: "METHOD_NOT_ALLOWED" });
     if (!env.APP_ACCESS_TOKEN) return reply(503, { error: "GATEWAY_AUTH_NOT_CONFIGURED" });
