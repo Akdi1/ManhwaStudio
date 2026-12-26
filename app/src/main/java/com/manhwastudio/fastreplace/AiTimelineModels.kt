@@ -9,7 +9,7 @@ enum class AiProvider(val title: String, val capabilityNote: String) {
 }
 
 data class TimelineCue(val imageIndex: Int, val startMs: Long, val endMs: Long, val reason: String)
-data class TimelineAnalysis(val provider: AiProvider, val cues: List<TimelineCue>, val transcript: String)
+data class TimelineAnalysis(\n    val provider: AiProvider,\n    val cues: List<TimelineCue>,\n    val transcript: String,\n    val providersUsed: List<AiProvider> = listOf(provider)\n)
 
 /** Rejects output that changes, skips, or reorders the user's images. */
 object TimelineValidator {
