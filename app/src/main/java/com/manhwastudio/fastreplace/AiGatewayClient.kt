@@ -130,6 +130,7 @@ class AiGatewayClient(private val settings: AiGatewaySettings) {
 }
 
 data class AiTimelineProgress(val message: String, val completed: Int, val total: Int)
+private data class TranscriptPayload(val text: String, val timedText: String)
 
 class AiTimelineProcessor(
     private val resolver: ContentResolver,
@@ -169,14 +170,15 @@ class AiTimelineProcessor(
         ) { provider ->
             val route = if (provider == AiProvider.GEMINI) "/v1/transcribe/gemini" else "/v1/transcribe/openai"
             val result = client.post(route, JSONObject().put("audio", audioJson).put("durationMs", durationMs))
-            result.optString("transcript").also { text ->
-                if (text.isBlank()) throw AiProviderRequestException(
+            parseTranscript(result).also { payload ->
+                if (payload.text.isBlank()) throw AiProviderRequestException(
                     AiProviderFailureKind.INVALID_REQUEST,
                     "لم يرجع محرك التفريغ نصاً صوتياً."
                 )
             }
         }
-        val transcript = transcription.value
+        val transcript = transcription.value.text
+        val timestampedTranscript = transcription.value.timedText
         val usedProviders = linkedSetOf(transcription.provider)
         onProgress(AiTimelineProgress("اكتمل تفريغ الصوت عبر ${transcription.provider.title}. بدء مطابقة الصور…", 1, imageUris.size + 1))
 
@@ -191,7 +193,7 @@ class AiTimelineProcessor(
                 imageArray.put(JSONObject().put("mimeType", "image/jpeg").put("data", image))
             }
             val body = JSONObject()
-                .put("transcript", transcript)
+                .put("transcript", timestampedTranscript)
                 .put("durationMs", durationMs)
                 .put("imageOffset", indices.first())
                 .put("totalImages", imageUris.size)
@@ -230,6 +232,32 @@ class AiTimelineProcessor(
         }
         TimelineValidator.validate(completed, imageUris.size, durationMs)
         return TimelineAnalysis(usedProviders.last(), completed, transcript, usedProviders.toList())
+    }
+
+    private fun parseTranscript(response: JSONObject): TranscriptPayload {
+        val plain = response.optString("transcript").trim()
+        val segments = response.optJSONArray("segments") ?: JSONArray()
+        val timed = buildList {
+            for (i in 0 until segments.length()) {
+                val segment = segments.optJSONObject(i) ?: continue
+                val start = if (segment.has("startMs")) segment.optLong("startMs") else (segment.optDouble("start", 0.0) * 1000.0).toLong()
+                val end = if (segment.has("endMs")) segment.optLong("endMs") else (segment.optDouble("end", 0.0) * 1000.0).toLong()
+                val text = segment.optString("text").trim()
+                if (text.isNotBlank()) {
+                    add("[${formatClock(start)} - ${formatClock(end)}] ${text}")
+                }
+            }
+        }.joinToString("\n")
+        return TranscriptPayload(plain.ifBlank { timed }, timed.ifBlank { plain })
+    }
+
+    private fun formatClock(ms: Long): String {
+        val safe = ms.coerceAtLeast(0L)
+        val hours = safe / 3_600_000L
+        val minutes = (safe % 3_600_000L) / 60_000L
+        val seconds = (safe % 60_000L) / 1000L
+        val millis = safe % 1000L
+        return "%02d:%02d:%02d.%03d".format(hours, minutes, seconds, millis)
     }
 
     private fun parseCues(raw: String, batchIndices: List<Int>, totalImages: Int): List<TimelineCue> {
