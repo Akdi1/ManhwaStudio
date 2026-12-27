@@ -247,7 +247,8 @@ class AiTimelineProcessor(
                     }
                 }
             }
-            usedProviders += execution.attemptedProviders
+            // Record only the provider that returned a valid result, not failed fallback attempts.
+            usedProviders += execution.provider
             execution.value.forEach { cuesByIndex[it.imageIndex] = it }
             onProgress(AiTimelineProgress("تمت مطابقة المجموعة ${batchNumber + 1} من ${batches.size}.", batchNumber + 2, batches.size + 1))
         }
