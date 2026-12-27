@@ -192,7 +192,7 @@ class AiTimelineProcessor(
             coordinator.execute(
                 consentedProviders = setOf(AiProvider.GEMINI),
                 preferredProvider = AiProvider.GEMINI
-            ) {
+            ) { _ ->
                 val response = client.post(
                     "/v1/align/gemini",
                     JSONObject().put("audio", audioJson).put("transcript", supplied).put("durationMs", durationMs)
