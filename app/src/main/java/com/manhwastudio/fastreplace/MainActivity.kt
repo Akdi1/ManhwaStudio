@@ -51,6 +51,7 @@ import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import java.util.zip.Deflater
 
 private val Red = Color(0xFFE50920)
 private val Gold = Color(0xFFFFC64A)
@@ -1053,6 +1054,8 @@ object ProjectEngine {
 
                 resolver.openOutputStream(destination, "w")!!.use { raw ->
                     ZipOutputStream(BufferedOutputStream(raw)).use { out ->
+                        // Favor fast export; source media is already compressed (JPEG/MP3/MP4).
+                        out.setLevel(Deflater.BEST_SPEED)
                         val entries = zip.entries()
                         val totalEntries = zip.size().coerceAtLeast(1)
                         val buffer = ByteArray(128 * 1024)
