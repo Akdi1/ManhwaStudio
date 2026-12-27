@@ -52,6 +52,27 @@ class KineMasterTimingEditorTest {
         }
     }
 
+    @Test
+    fun appliesReviewedCuesToAllExistingImagesFromTheChosenTimelineOffset() {
+        val original = project(
+            image("contents/one.jpg", 1_000, 2_000),
+            image("contents/two.jpg", 2_000, 4_000)
+        )
+        val cues = listOf(
+            TimelineCue(0, 0, 3_000, "first scene"),
+            TimelineCue(1, 3_000, 6_000, "second scene")
+        )
+
+        val edited = KineMasterTimingEditor.applyCues(original, cues, 10_000)
+
+        val actual = KineMasterTimingEditor.inspect(edited)
+        assertEquals(10_000L, actual.single { it.entry == "contents/one.jpg" }.startMs)
+        assertEquals(13_000L, actual.single { it.entry == "contents/one.jpg" }.endMs)
+        assertEquals(13_000L, actual.single { it.entry == "contents/two.jpg" }.startMs)
+        assertEquals(16_000L, actual.single { it.entry == "contents/two.jpg" }.endMs)
+        assertEquals(1_000L, KineMasterTimingEditor.inspect(original).first().startMs)
+    }
+
     private fun image(entry: String, start: Long, end: Long): ByteArray {
         val timing = message(
             varintField(100, start),
