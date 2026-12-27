@@ -499,6 +499,68 @@ internal fun KineMasterTimingEditorScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var deltaMs by remember { mutableStateOf(0L) }
+    var importedCues by remember { mutableStateOf<List<TimelineCue>>(emptyList()) }
+    var timingJsonName by remember { mutableStateOf("لم يتم اختيار ملف توقيتات") }
+
+    val timingJsonPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                try {
+                    val parsed = withContext(Dispatchers.IO) {
+                        val raw = resolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            ?: error("تعذر قراءة ملف التوقيتات.")
+                        val root = JSONObject(raw)
+                        require(root.optString("format") == "ManhwaStudioTimeline") {
+                            "صيغة ملف التوقيتات غير معروفة."
+                        }
+                        val array = root.getJSONArray("cues")
+                        List(array.length()) { index ->
+                            val cue = array.getJSONObject(index)
+                            TimelineCue(
+                                imageIndex = cue.getInt("imageIndex"),
+                                startMs = cue.getLong("startMs"),
+                                endMs = cue.getLong("endMs"),
+                                reason = cue.optString("reason")
+                            )
+                        }.also { cues ->
+                            TimelineValidator.validate(cues, cues.size, root.getLong("durationMs"))
+                        }
+                    }
+                    importedCues = parsed
+                    timingJsonName = uri.lastPathSegment?.substringAfterLast('/') ?: "timing.json"
+                    status = "تم استيراد " + parsed.size + " توقيتاً. اختر المشروع المطابق لتطبيقها."
+                } catch (e: Exception) {
+                    importedCues = emptyList()
+                    status = e.message ?: "تعذر استيراد ملف التوقيتات."
+                } finally { busy = false }
+            }
+        }
+    }
+
+    val saveCuesPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { destination ->
+        val input = source
+        val cues = importedCues
+        if (destination != null && input != null && cues.isNotEmpty()) {
+            busy = true
+            progress = 0f
+            status = "جارٍ تطبيق التوقيتات على نسخة جديدة من المشروع…"
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        KineMasterTimingEditor.exportCuesCopy(
+                            context, resolver, input, destination, cues
+                        ) { value -> scope.launch { progress = value } }
+                    }
+                    status = "اكتملت النسخة الجديدة. تبدأ توقيتات الصوت عند أول صورة في المشروع؛ لم تتم إضافة مسار صوت جديد."
+                } catch (e: Exception) {
+                    status = e.message ?: "فشل تطبيق التوقيتات."
+                } finally { busy = false }
+            }
+        }
+    }
 
     val openPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -579,6 +641,30 @@ internal fun KineMasterTimingEditorScreen(onBack: () -> Unit) {
                     enabled = !busy, modifier = Modifier.fillMaxWidth()
                 ) { Text("اختيار مشروع KineMaster") }
                 Text(sourceName)
+                OutlinedButton(
+                    onClick = { timingJsonPicker.launch(arrayOf("application/json", "text/json", "*/*")) },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("استيراد توقيتات الصوت JSON") }
+                Text(timingJsonName)
+                if (importedCues.isNotEmpty()) {
+                    Text("التوقيتات المستوردة: " + importedCues.size + " صورة")
+                    Text(
+                        "سيُحافظ على المقدمة، ويبدأ التوقيت عند أول صورة في المشروع. يجب أن يطابق عدد التوقيتات عدد طبقات الصور الموجودة.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        onClick = { saveCuesPicker.launch("ManhwaStudio_synced_timing.kine") },
+                        enabled = !busy && source != null && images.size == importedCues.size,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("تطبيق التوقيتات وإنشاء نسخة KineMaster") }
+                    if (images.isNotEmpty() && images.size != importedCues.size) {
+                        Text(
+                            "عدد الصور في المشروع (" + images.size + ") لا يطابق عدد التوقيتات (" + importedCues.size + "). لم نبدأ التعديل.",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
             }
             if (selected != null && next != null) {
                 item {
