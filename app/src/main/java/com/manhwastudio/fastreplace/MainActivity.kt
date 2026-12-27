@@ -1062,19 +1062,39 @@ object ProjectEngine {
                     ZipOutputStream(BufferedOutputStream(raw)).use { out ->
                         // Favor fast export; source media is already compressed (JPEG/MP3/MP4).
                         out.setLevel(Deflater.BEST_SPEED)
-                        val entries = zip.entries()
-                        val totalEntries = zip.size().coerceAtLeast(1)
-                        val buffer = ByteArray(128 * 1024)
-                        var completedEntries = 0
-
-                        while (entries.hasMoreElements()) {
-                            val entry = entries.nextElement()
-
-                            if (removeOldAudio && KineMasterAudioCleaner.isAudioOnlyAsset(entry.name)) {
-                                completedEntries++
-                                onProgress(completedEntries.toFloat() / totalEntries)
-                                continue
+                        val entries = zip.entries().asSequence().toList()
+                        fun estimatedSize(entry: java.util.zip.ZipEntry): Long {
+                            if (removeOldAudio && KineMasterAudioCleaner.isAudioOnlyAsset(entry.name)) return 0L
+                            map[entry.name]?.let { uri ->
+                                val measured = try {
+                                    resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+                                } catch (_: Exception) { null }
+                                return measured?.takeIf { it >= 0L } ?: entry.size.coerceAtLeast(0L)
                             }
+                            if (cleanedProject != null && entry.name == projectEntry.name) {
+                                return cleanedProject.projectBytes.size.toLong()
+                            }
+                            return silentVideos[entry.name]?.length() ?: entry.size.coerceAtLeast(0L)
+                        }
+                        val totalBytes = entries.sumOf(::estimatedSize).coerceAtLeast(1L)
+                        val buffer = ByteArray(128 * 1024)
+                        var writtenBytes = 0L
+                        fun reportProgress() {
+                            onProgress((writtenBytes.toDouble() / totalBytes).toFloat().coerceIn(0f, 0.99f))
+                        }
+                        fun copyTracked(input: java.io.InputStream) {
+                            input.use {
+                                var count: Int
+                                while (it.read(buffer).also { read -> count = read } > 0) {
+                                    out.write(buffer, 0, count)
+                                    writtenBytes += count
+                                    reportProgress()
+                                }
+                            }
+                        }
+
+                        for (entry in entries) {
+                            if (removeOldAudio && KineMasterAudioCleaner.isAudioOnlyAsset(entry.name)) continue
 
                             val replacementUri = map[entry.name]
                             val silentVideo = silentVideos[entry.name]
@@ -1095,28 +1115,24 @@ object ProjectEngine {
 
                             when {
                                 replacementUri != null -> {
-                                    resolver.openInputStream(replacementUri)!!.use { it.copyTo(out) }
+                                    copyTracked(resolver.openInputStream(replacementUri) ?: error("تعذر قراءة الصورة البديلة."))
                                 }
                                 projectChanged -> {
                                     out.write(cleanedProject.projectBytes)
+                                    writtenBytes += cleanedProject.projectBytes.size
+                                    reportProgress()
                                 }
                                 silentVideo != null -> {
-                                    silentVideo.inputStream().use { it.copyTo(out) }
+                                    copyTracked(silentVideo.inputStream())
                                 }
                                 else -> {
-                                    zip.getInputStream(entry).use { input ->
-                                        var n: Int
-                                        while (input.read(buffer).also { n = it } > 0) {
-                                            out.write(buffer, 0, n)
-                                        }
-                                    }
+                                    copyTracked(zip.getInputStream(entry))
                                 }
                             }
 
                             out.closeEntry()
-                            completedEntries++
-                            onProgress(completedEntries.toFloat() / totalEntries)
                         }
+                        onProgress(1f)
                     }
                 }
 
