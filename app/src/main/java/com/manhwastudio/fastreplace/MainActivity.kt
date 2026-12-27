@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.media3.common.MediaItem
@@ -1118,6 +1120,8 @@ object ProjectEngine {
 @Composable
 private fun LongCutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var episodeTitle by remember { mutableStateOf("") }
 
     var videoUri by remember { mutableStateOf<Uri?>(null) }
     var videoName by remember {
@@ -1272,9 +1276,13 @@ private fun LongCutScreen(onBack: () -> Unit) {
                 )
                 .build()
 
+            val safeTitle = episodeTitle.trim()
+                .ifBlank { "Episode" }
+                .replace(Regex("[\\\\/:*?\\"<>|]"), "_")
+                .trim()
             val output = File(
                 outDir,
-                "Part_%02d.mp4".format(Locale.US, seg.number)
+                "${safeTitle}_الجزء_%02d.mp4".format(Locale.US, seg.number)
             )
 
             if (output.exists()) {
@@ -1547,6 +1555,50 @@ private fun LongCutScreen(onBack: () -> Unit) {
                             Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            Text("اسم الحلقة والأجزاء", fontWeight = FontWeight.Bold)
+                            OutlinedTextField(
+                                value = episodeTitle,
+                                onValueChange = { episodeTitle = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                label = { Text("اسم الحلقة") },
+                                placeholder = { Text("مثال: زافير") }
+                            )
+                            Text(
+                                "سيُضاف رقم الجزء تلقائياً إلى الاسم: ${episodeTitle.ifBlank { "اسم الحلقة" }} - الجزء 1، 2، 3…",
+                                color = Gold,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            if (segments.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val allNames = segments.joinToString("\\n") {
+                                            "${episodeTitle.trim().ifBlank { "الحلقة" }} - الجزء ${it.number}"
+                                        }
+                                        clipboard.setText(AnnotatedString(allNames))
+                                        status = "تم نسخ أسماء جميع الأجزاء."
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.ContentCopy, null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("نسخ جميع أسماء الأجزاء")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color(0xFF202020)
+                        )
+                    ) {
+                        Column(
+                            Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Text(
                                 "مدة كل مقطع",
                                 fontWeight = FontWeight.Bold
@@ -1650,17 +1702,34 @@ private fun LongCutScreen(onBack: () -> Unit) {
                                 containerColor = Color(0xFF202020)
                             )
                         ) {
-                            Row(                                Modifier
+                            Column(
+                                Modifier
                                     .fillMaxWidth()
                                     .padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    "Part %02d".format(seg.number),
-                                    color = Gold,
-                                    fontWeight = FontWeight.Bold
-                                )
-
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "${episodeTitle.trim().ifBlank { "الحلقة" }} - الجزء ${seg.number}",
+                                        color = Gold,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            clipboard.setText(
+                                                AnnotatedString("${episodeTitle.trim().ifBlank { "الحلقة" }} - الجزء ${seg.number}")
+                                            )
+                                            status = "تم نسخ اسم الجزء ${seg.number}."
+                                        }
+                                    ) {
+                                        Icon(Icons.Default.ContentCopy, contentDescription = "نسخ اسم الجزء", tint = Gold)
+                                    }
+                                }
                                 Text(
                                     "${formatTime(seg.startMs)} → ${formatTime(seg.endMs)}",
                                     color = Color.White
