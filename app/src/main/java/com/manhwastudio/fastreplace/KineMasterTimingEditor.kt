@@ -76,7 +76,8 @@ internal object KineMasterTimingEditor {
     fun applyCues(
         project: ByteArray,
         cues: List<TimelineCue>,
-        timelineStartMs: Long
+        timelineStartMs: Long,
+        startImageIndex: Int = 0
     ): ByteArray {
         require(timelineStartMs >= 0L) { "بداية المقطع داخل المشروع غير صالحة." }
         val timeline = findTimeline(project)
@@ -84,9 +85,11 @@ internal object KineMasterTimingEditor {
         val ordered = layers.sortedWith(
             compareBy<Layer> { it.timing.startMs }.thenBy { it.timing.entry }
         )
+        require(startImageIndex in ordered.indices) { "موضع أول صورة مستبدلة غير صالح." }
+        val targetLayers = ordered.drop(startImageIndex)
         val duration = cues.lastOrNull()?.endMs ?: 0L
-        TimelineValidator.validate(cues, ordered.size, duration)
-        val edits = ordered.mapIndexed { index, layer ->
+        TimelineValidator.validate(cues, targetLayers.size, duration)
+        val edits = targetLayers.mapIndexed { index, layer ->
             val cue = cues[index]
             val start = Math.addExact(timelineStartMs, cue.startMs)
             val end = Math.addExact(timelineStartMs, cue.endMs)
@@ -117,6 +120,7 @@ internal object KineMasterTimingEditor {
         source: Uri,
         destination: Uri,
         cues: List<TimelineCue>,
+        startImageIndex: Int,
         onProgress: (Float) -> Unit
     ) {
         val temp = File.createTempFile("km_cues_source_", ".kine", context.cacheDir)
@@ -133,9 +137,13 @@ internal object KineMasterTimingEditor {
                 val projectEntry = projects.single()
                 val projectBytes = zip.getInputStream(projectEntry).use { it.readBytes() }
                 val originalImages = inspect(projectBytes)
-                val timelineStartMs = originalImages.minOfOrNull { it.startMs }
-                    ?: error("لم نعثر على صور داخل المشروع.")
-                val editedProject = applyCues(projectBytes, cues, timelineStartMs)
+                require(startImageIndex in originalImages.indices) {
+                    "موضع أول صورة مستبدلة خارج نطاق صور القالب."
+                }
+                val timelineStartMs = originalImages[startImageIndex].startMs
+                val editedProject = applyCues(
+                    projectBytes, cues, timelineStartMs, startImageIndex
+                )
                 val entries = zip.entries().asSequence().toList()
                 val totalBytes = entries.sumOf { entry ->
                     if (entry.name == projectEntry.name) editedProject.size.toLong()
