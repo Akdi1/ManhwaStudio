@@ -1278,7 +1278,7 @@ private fun LongCutScreen(onBack: () -> Unit) {
 
             val safeTitle = episodeTitle.trim()
                 .ifBlank { "Episode" }
-                .replace(Regex("[\\\\/:*?\\"<>|]"), "_")
+                .replace(Regex("""[\\/:*?"<>|]"""), "_")
                 .trim()
             val output = File(
                 outDir,
