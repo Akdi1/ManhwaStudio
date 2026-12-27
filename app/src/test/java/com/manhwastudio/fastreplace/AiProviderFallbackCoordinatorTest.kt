@@ -42,6 +42,12 @@ class AiProviderFallbackCoordinatorTest {
             preferredProvider = AiProvider.CLAUDE
         ) { provider ->
             attempted += provider
+            if (provider != AiProvider.CHATGPT) {
+                throw AiProviderRequestException(
+                    AiProviderFailureKind.RATE_LIMITED,
+                    "Temporarily unavailable"
+                )
+            }
             provider.title
         }
 
@@ -49,7 +55,7 @@ class AiProviderFallbackCoordinatorTest {
             listOf(AiProvider.CLAUDE, AiProvider.GEMINI, AiProvider.CHATGPT),
             attempted
         )
-        assertEquals(AiProvider.CLAUDE, result.provider)
+        assertEquals(AiProvider.CHATGPT, result.provider)
     }
 
     @Test
