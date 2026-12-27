@@ -110,8 +110,10 @@ internal object KineMasterTimingEditor {
     ) {
         val temp = File.createTempFile("km_timing_source_", ".kine", context.cacheDir)
         try {
-            resolver.openInputStream(source)?.use { input ->
-                temp.outputStream().buffered().use { output -> input.copyTo(output) }
+            resolver.openInputStream(source)?.buffered(256 * 1024)?.use { input ->
+                temp.outputStream().buffered(256 * 1024).use { output ->
+                    input.copyTo(output, bufferSize = 256 * 1024)
+                }
             } ?: error("تعذر فتح ملف KineMaster الأصلي.")
             ZipFile(temp).use { zip ->
                 val projects = zip.entries().asSequence()
@@ -357,8 +359,10 @@ internal fun KineMasterTimingEditorScreen(onBack: () -> Unit) {
                     val found = withContext(Dispatchers.IO) {
                         val temp = File.createTempFile("km_timing_scan_", ".kine", context.cacheDir)
                         try {
-                            resolver.openInputStream(uri)?.use { input ->
-                                temp.outputStream().buffered().use { output -> input.copyTo(output) }
+                            resolver.openInputStream(uri)?.buffered(256 * 1024)?.use { input ->
+                                temp.outputStream().buffered(256 * 1024).use { output ->
+                                    input.copyTo(output, bufferSize = 256 * 1024)
+                                }
                             } ?: error("تعذر فتح المشروع.")
                             ZipFile(temp).use { zip ->
                                 val meta = zip.entries().asSequence()
