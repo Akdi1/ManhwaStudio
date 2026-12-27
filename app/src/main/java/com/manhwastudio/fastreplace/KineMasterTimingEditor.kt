@@ -125,29 +125,36 @@ internal object KineMasterTimingEditor {
                 )
                 resolver.openOutputStream(destination, "w")?.use { raw ->
                     ZipOutputStream(BufferedOutputStream(raw)).use { out ->
-                        val entries = zip.entries()
-                        val total = zip.size().coerceAtLeast(1)
+                        val entries = zip.entries().asSequence().toList()
+                        // Measure payload bytes, not ZIP entry count, so large media files
+                        // visibly advance the progress indicator while they are copied.
+                        val totalBytes = entries.sumOf { entry ->
+                            if (entry.name == projectEntry.name) changed.size.toLong()
+                            else entry.size.coerceAtLeast(0L)
+                        }.coerceAtLeast(1L)
                         val buffer = ByteArray(128 * 1024)
-                        var completed = 0
-                        while (entries.hasMoreElements()) {
-                            val entry = entries.nextElement()
+                        var writtenBytes = 0L
+                        for (entry in entries) {
                             out.putNextEntry(ZipEntry(entry.name).apply {
                                 time = entry.time
                                 comment = entry.comment
                             })
                             if (entry.name == projectEntry.name) {
                                 out.write(changed)
+                                writtenBytes += changed.size
+                                onProgress((writtenBytes.toDouble() / totalBytes).toFloat().coerceIn(0f, 1f))
                             } else {
                                 zip.getInputStream(entry).use { input ->
                                     var count: Int
                                     while (input.read(buffer).also { count = it } > 0) {
                                         out.write(buffer, 0, count)
+                                        writtenBytes += count
+                                        onProgress((writtenBytes.toDouble() / totalBytes).toFloat().coerceIn(0f, 1f))
                                     }
                                 }
                             }
                             out.closeEntry()
-                            completed++
-                            onProgress(completed.toFloat() / total)
+                            onProgress((writtenBytes.toDouble() / totalBytes).toFloat().coerceIn(0f, 1f))
                         }
                     }
                 } ?: error("تعذر إنشاء ملف الإخراج.")
