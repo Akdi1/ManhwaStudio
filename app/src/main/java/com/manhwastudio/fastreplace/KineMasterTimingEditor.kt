@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -108,6 +109,83 @@ internal object KineMasterTimingEditor {
             ) { "فشل التحقق من توقيت الصورة ${index + 1}." }
         }
         return result
+    }
+
+    fun exportCuesCopy(
+        context: Context,
+        resolver: ContentResolver,
+        source: Uri,
+        destination: Uri,
+        cues: List<TimelineCue>,
+        onProgress: (Float) -> Unit
+    ) {
+        val temp = File.createTempFile("km_cues_source_", ".kine", context.cacheDir)
+        try {
+            resolver.openInputStream(source)?.buffered(256 * 1024)?.use { input ->
+                temp.outputStream().buffered(256 * 1024).use { output ->
+                    input.copyTo(output, bufferSize = 256 * 1024)
+                }
+            } ?: error("تعذر فتح مشروع KineMaster.")
+            ZipFile(temp).use { zip ->
+                val projects = zip.entries().asSequence()
+                    .filter { it.name.endsWith(".kmproject", true) }.toList()
+                require(projects.size == 1) { "يجب وجود ملف مشروع داخلي واحد." }
+                val projectEntry = projects.single()
+                val projectBytes = zip.getInputStream(projectEntry).use { it.readBytes() }
+                val originalImages = inspect(projectBytes)
+                val timelineStartMs = originalImages.minOfOrNull { it.startMs }
+                    ?: error("لم نعثر على صور داخل المشروع.")
+                val editedProject = applyCues(projectBytes, cues, timelineStartMs)
+                val entries = zip.entries().asSequence().toList()
+                val totalBytes = entries.sumOf { entry ->
+                    if (entry.name == projectEntry.name) editedProject.size.toLong()
+                    else entry.size.coerceAtLeast(0L)
+                }.coerceAtLeast(1L)
+                resolver.openOutputStream(destination, "w")?.use { raw ->
+                    ZipOutputStream(BufferedOutputStream(raw)).use { out ->
+                        out.setLevel(Deflater.BEST_SPEED)
+                        val buffer = ByteArray(256 * 1024)
+                        var written = 0L
+                        fun report() {
+                            onProgress((written.toDouble() / totalBytes).toFloat().coerceIn(0f, 0.99f))
+                        }
+                        entries.forEach { entry ->
+                            val changedProject = entry.name == projectEntry.name
+                            val stored = !changedProject && entry.method == ZipEntry.STORED
+                            val outputEntry = ZipEntry(entry.name).apply {
+                                time = entry.time
+                                comment = entry.comment
+                                method = if (stored) ZipEntry.STORED else ZipEntry.DEFLATED
+                                if (stored) {
+                                    size = entry.size
+                                    compressedSize = entry.size
+                                    crc = entry.crc
+                                }
+                            }
+                            out.putNextEntry(outputEntry)
+                            if (changedProject) {
+                                out.write(editedProject)
+                                written += editedProject.size
+                                report()
+                            } else {
+                                zip.getInputStream(entry).use { input ->
+                                    var count: Int
+                                    while (input.read(buffer).also { count = it } > 0) {
+                                        out.write(buffer, 0, count)
+                                        written += count
+                                        report()
+                                    }
+                                }
+                            }
+                            out.closeEntry()
+                        }
+                        onProgress(1f)
+                    }
+                } ?: error("تعذر إنشاء نسخة المشروع.")
+            }
+        } finally {
+            temp.delete()
+        }
     }
 
     fun adjust(project: ByteArray, imageEntry: String, deltaMs: Long): ByteArray {
