@@ -42,6 +42,7 @@ const TIMELINE_INSTRUCTIONS = `
 startMs هو توقيت مطلق من بداية التسجيل بالميلي ثانية، ويجب أن يكون متزايداً حسب ترتيب الصور.
 الصورة الأولى في المشروع تبدأ عند 0. لا تضع endMs؛ التطبيق يحسب نهاية كل صورة من بداية الصورة التالية.
 استعمل النص الكامل لفهم سياق القصة، وطابق كل صورة مع لحظة ظهور الحدث أو الشخصية التي تمثلها.
+اعتمد على بدايات المقاطع ذات التوقيت الواردة بين الأقواس كمرتكزات زمنية؛ اجعل بداية الصورة عند بداية المقطع الأقرب الذي يطابق محتواها، ولا تخترع توقيتاً داخل الكلام بلا دليل.
 لا تخترع أحداثاً أو أزمنة دقيقة غير مدعومة؛ إذا تعذر تحديد توقيت صورة، أعد JSON يحوي error وسبباً واضحاً.
 `;
 
@@ -124,13 +125,16 @@ async function geminiAlign(body: JsonBody, env: Env): Promise<Response> {
   try {
     const parsed = JSON.parse(output);
     const segments = Array.isArray(parsed.segments) ? parsed.segments : [];
-    const valid = segments.every((s: any) =>
-      Number.isFinite(s.startMs) && Number.isFinite(s.endMs) &&
-      s.startMs >= 0 && s.endMs > s.startMs &&
-      s.endMs <= (body.durationMs ?? Number.MAX_SAFE_INTEGER) &&
-      typeof s.text === "string" && s.text.trim().length > 0
-    );
-    if (!valid || segments.length === 0) return reply(502, { error: "ALIGNMENT_INVALID", message: "تعذر الحصول على مقاطع ذات توقيتات صالحة." });
+    let previousEnd = 0;
+    const valid = segments.every((s: any) => {
+      const ok = Number.isFinite(s.startMs) && Number.isFinite(s.endMs) &&
+        s.startMs >= previousEnd && s.endMs > s.startMs &&
+        s.endMs <= (body.durationMs ?? Number.MAX_SAFE_INTEGER) &&
+        typeof s.text === "string" && s.text.trim().length > 0;
+      if (ok) previousEnd = s.endMs;
+      return ok;
+    });
+    if (!valid || segments.length === 0) return reply(502, { error: "ALIGNMENT_INVALID", message: "تعذر الحصول على مقاطع متتابعة ذات توقيتات صالحة." });
     return reply(200, { provider: "GEMINI", model, transcript: body.transcript, segments });
   } catch {
     return reply(502, { error: "ALIGNMENT_PARSE_FAILED", message: "تعذر تحليل نتيجة محاذاة النص مع الصوت." });
