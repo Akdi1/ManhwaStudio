@@ -940,8 +940,10 @@ object ProjectEngine {
     ): Pair<List<AssetRef>, ByteArray> {
         val tmp = File.createTempFile("km_scan", ".kine")
 
-        resolver.openInputStream(uri)!!.use { input ->
-            tmp.outputStream().use { input.copyTo(it) }
+        resolver.openInputStream(uri)!!.buffered(256 * 1024).use { input ->
+            tmp.outputStream().buffered(256 * 1024).use { output ->
+                input.copyTo(output, bufferSize = 256 * 1024)
+            }
         }
 
         ZipFile(tmp).use { zip ->
@@ -1011,8 +1013,10 @@ object ProjectEngine {
         val temporaryVideoFiles = mutableListOf<File>()
 
         return try {
-            resolver.openInputStream(source)!!.use { input ->
-                temp.outputStream().use { input.copyTo(it) }
+            resolver.openInputStream(source)!!.buffered(256 * 1024).use { input ->
+                temp.outputStream().buffered(256 * 1024).use { output ->
+                    input.copyTo(output, bufferSize = 256 * 1024)
+                }
             }
 
             val map = targets.mapIndexed { i, ref ->
