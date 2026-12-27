@@ -67,6 +67,49 @@ internal object KineMasterTimingEditor {
         readLayers(findTimeline(project)).map { it.timing }
             .sortedWith(compareBy<KineImageTiming> { it.startMs }.thenBy { it.entry })
 
+    /**
+     * Applies reviewed audio-relative cues to every existing image layer.
+     * timelineStartMs anchors cue zero to the first replaced image, preserving the intro.
+     * This edits only verified image timing fields; it does not create layers or insert audio.
+     */
+    fun applyCues(
+        project: ByteArray,
+        cues: List<TimelineCue>,
+        timelineStartMs: Long
+    ): ByteArray {
+        require(timelineStartMs >= 0L) { "بداية المقطع داخل المشروع غير صالحة." }
+        val timeline = findTimeline(project)
+        val layers = readLayers(timeline)
+        val ordered = layers.sortedWith(
+            compareBy<Layer> { it.timing.startMs }.thenBy { it.fieldIndex }
+        )
+        val duration = cues.lastOrNull()?.endMs ?: 0L
+        TimelineValidator.validate(cues, ordered.size, duration)
+        val edits = ordered.mapIndexed { index, layer ->
+            val cue = cues[index]
+            val start = Math.addExact(timelineStartMs, cue.startMs)
+            val end = Math.addExact(timelineStartMs, cue.endMs)
+            require(end > start) { "مدة الصورة ${index + 1} غير صالحة." }
+            layer.fieldIndex to listOf(
+                listOf(9, 100, 100) to start,
+                listOf(9, 100, 101) to end
+            )
+        }.toMap()
+        val rewritten = rewriteTimelineMany(timeline, edits)
+        val result = replaceTimeline(project, rewritten)
+        val verified = readLayers(findTimeline(result)).associateBy { it.fieldIndex }
+        ordered.forEachIndexed { index, original ->
+            val cue = cues[index]
+            val actual = verified[original.fieldIndex]?.timing
+                ?: error("اختفت طبقة الصورة ${index + 1} بعد التعديل.")
+            require(
+                actual.startMs == timelineStartMs + cue.startMs &&
+                    actual.endMs == timelineStartMs + cue.endMs
+            ) { "فشل التحقق من توقيت الصورة ${index + 1}." }
+        }
+        return result
+    }
+
     fun adjust(project: ByteArray, imageEntry: String, deltaMs: Long): ByteArray {
         require(deltaMs != 0L) { "أدخل مقدار تغيير أكبر من صفر." }
         val timeline = findTimeline(project)
@@ -209,12 +252,21 @@ internal object KineMasterTimingEditor {
         return result
     }
 
-    private fun rewriteTimeline(data: ByteArray, edits: Map<Int, Pair<List<Int>, Long>>): ByteArray {
+    private fun rewriteTimeline(data: ByteArray, edits: Map<Int, Pair<List<Int>, Long>>): ByteArray =
+        rewriteTimelineMany(data, edits.mapValues { listOf(it.value) })
+
+    private fun rewriteTimelineMany(
+        data: ByteArray,
+        edits: Map<Int, List<Pair<List<Int>, Long>>>
+    ): ByteArray {
         val out = ByteArrayOutputStream(data.size + 64)
         parse(data).forEachIndexed { index, field ->
-            val edit = edits[index]
-            if (field.number == 2 && field.wire == 2 && edit != null) {
-                val layer = rewritePath(payload(data, field), edit.first, edit.second)
+            val layerEdits = edits[index]
+            if (field.number == 2 && field.wire == 2 && layerEdits != null) {
+                var layer = payload(data, field)
+                layerEdits.forEach { (path, value) ->
+                    layer = rewritePath(layer, path, value)
+                }
                 key(out, field.number, 2); varint(out, layer.size.toLong()); out.write(layer)
             } else out.write(data, field.start, field.end - field.start)
         }
