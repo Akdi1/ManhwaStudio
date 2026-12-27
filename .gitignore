@@ -1,0 +1,11 @@
+# Node / Cloudflare Worker
+**/node_modules/
+**/.wrangler/
+**/dist/
+
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/

@@ -6,6 +6,10 @@ on:
   push:
     branches:
       - main
+      - feature/provider-switch-local-first
+  pull_request:
+    branches:
+      - main
 
 jobs:
   build:
@@ -46,6 +50,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
+      - name: Run JVM unit tests
+        run: gradle testDebugUnitTest
 
       - name: Build Debug APK
         run: gradle assembleDebug

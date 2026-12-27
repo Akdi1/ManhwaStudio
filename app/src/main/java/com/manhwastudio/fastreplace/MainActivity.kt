@@ -1,6 +1,7 @@
 package com.manhwakings.fastreplace
 
 import android.content.ContentResolver
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -50,6 +51,7 @@ import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import java.util.zip.Deflater
 
 private val Red = Color(0xFFE50920)
 private val Gold = Color(0xFFFFC64A)
@@ -69,6 +71,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManhwaStudioApp(resolver: ContentResolver) {
     var screen by remember { mutableStateOf("home") }
@@ -82,66 +85,204 @@ fun ManhwaStudioApp(resolver: ContentResolver) {
             screen = "home"
         }
 
+        "timeline" -> AudioImageTimelineScreen {
+            screen = "home"
+        }
+
+        "timing" -> KineMasterTimingEditorScreen {
+            screen = "home"
+        }
+
         else -> MaterialTheme(
             colorScheme = darkColorScheme(
-                primary = Red,
-                secondary = Gold
+                primary = Color(0xFF9B5CFF),
+                secondary = Color(0xFF38BDF8),
+                background = Color(0xFF090B18),
+                surface = Color(0xFF171A2E)
             )
         ) {
             Scaffold(
-                containerColor = Color(0xFF101010)
+                containerColor = Color(0xFF090B18),
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xFF38216B)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Movie,
+                                        contentDescription = null,
+                                        tint = Color(0xFFD9C2FF),
+                                        modifier = Modifier.padding(9.dp).size(25.dp)
+                                    )
+                                }
+                                Column {
+                                    Text("ManhwaStudio", fontWeight = FontWeight.ExtraBold)
+                                    Text(
+                                        "استوديو صناعة فيديوهات المانهوا",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFB9B7CC)
+                                    )
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color(0xFF090B18),
+                            titleContentColor = Color.White
+                        )
+                    )
+                }
             ) { padding ->
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Spacer(Modifier.height(28.dp))
-
-                    Text(
-                        "MANHWA STUDIO",
-                        color = Red,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Black
-                    )
-
-                    Text(
-                        "مساحة عمل متكاملة لإنتاج المانهوا",
-                        color = Color.LightGray
-                    )
-
-                    Spacer(Modifier.height(18.dp))
-
-                    Button(
-                        onClick = { screen = "replace" },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                    ) {
-                        Icon(Icons.Default.Collections, null)
-                        Spacer(Modifier.width(10.dp))
-                        Text("استبدال صور KineMaster")
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(26.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF24164B))
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = Color(0xFF6D35C8)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.padding(13.dp).size(32.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column {
+                                        Text("اصنع حلقتك بأسلوبك", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
+                                        Text("أدوات ذكية لمونتاج المانهوا", color = Color(0xFFD4C7F5))
+                                    }
+                                }
+                                Text(
+                                    "استبدل الصور، نسّقها مع التسجيل الصوتي، وجهّز مقاطعك من مكان واحد.",
+                                    color = Color(0xFFE8E1F8),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AssistChip(onClick = {}, label = { Text("واجهة عربية") }, leadingIcon = { Icon(Icons.Default.Language, null) })
+                                    AssistChip(onClick = {}, label = { Text("0 درهم") }, leadingIcon = { Icon(Icons.Default.Savings, null) })
+                                }
+                            }
+                        }
                     }
 
-                    Button(
-                        onClick = { screen = "video" },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                    ) {
-                        Icon(Icons.Default.Movie, null)
-                        Spacer(Modifier.width(10.dp))
-                        Text("تقسيم الفيديوهات — LongCut Studio")
+                    item {
+                        Text("مساحة العمل", color = Color(0xFFBEBBD0), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     }
-
-                    Text(
-                        "الإصدار 0.3.0 — نسخة دمج أولية",
-                        color = Color.Gray,
-                        fontSize = 12.sp
-                    )
+                    item {
+                        Button(
+                            onClick = { screen = "replace" },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 82.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6338B8)),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+                        ) {
+                            Icon(Icons.Default.Collections, null, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("استبدال صور KineMaster", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                Text("Fast Replace • احتفظ بالقالب وترتيب الصور", style = MaterialTheme.typography.bodySmall, color = Color(0xFFE5D8FF))
+                            }
+                            Icon(Icons.Default.ChevronRight, null)
+                        }
+                    }
+                    item {
+                        Button(
+                            onClick = { screen = "timeline" },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 82.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF174A86)),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+                        ) {
+                            Icon(Icons.Default.GraphicEq, null, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("مزامنة الصور مع التسجيل", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                Text("تحليل التسجيل ومراجعة توقيت الصور", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD5E9FF))
+                            }
+                            Icon(Icons.Default.ChevronRight, null)
+                        }
+                    }
+                    item {
+                        Button(
+                            onClick = { screen = "timing" },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 82.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4B4A31)),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+                        ) {
+                            Icon(Icons.Default.Tune, null, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("ضبط مدد الصور", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                Text("اختبار تعديل توقيت صورتين متتاليتين", style = MaterialTheme.typography.bodySmall, color = Color(0xFFF0E8C9))
+                            }
+                            Icon(Icons.Default.ChevronRight, null)
+                        }
+                    }
+                    item {
+                        Button(
+                            onClick = { screen = "video" },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 82.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34304F)),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+                        ) {
+                            Icon(Icons.Default.Movie, null, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("تقسيم الفيديوهات", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                Text("LongCut Studio • تجهيز المقاطع الطويلة", style = MaterialTheme.typography.bodySmall, color = Color(0xFFE0DDF0))
+                            }
+                            Icon(Icons.Default.ChevronRight, null)
+                        }
+                    }
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF15182A))
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Default.Security, null, tint = Color(0xFF55D6B0), modifier = Modifier.size(28.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("ملفاتك تبقى تحت سيطرتك", color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text("لا يتم تعديل القالب الأصلي عند إنشاء نسخة جديدة. المشاركة السحابية تتطلب موافقتك.", color = Color(0xFFB8B9C8), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Text(
+                            "MANHWASTUDIO  •  الإصدار 0.3.0",
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Color(0xFF77798F),
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
                 }
             }
         }
@@ -166,14 +307,26 @@ fun FastReplaceApp(
     resolver: ContentResolver,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var projectUri by remember { mutableStateOf<Uri?>(null) }
     var projectName by remember { mutableStateOf("") }
+    val templatesDir = remember(context) {
+        File(context.filesDir, "saved_kine_templates").apply { mkdirs() }
+    }
+    var savedTemplates by remember {
+        mutableStateOf(templatesDir.listFiles()?.filter {
+            it.isFile && it.extension.equals("kine", true)
+        }?.sortedBy { it.name.lowercase(Locale.ROOT) } ?: emptyList())
+    }
+    var savingTemplate by remember { mutableStateOf(false) }
     var refs by remember { mutableStateOf<List<AssetRef>>(emptyList()) }
     var images by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
-    var sortMode by remember { mutableStateOf("المعرض") }
+    var selectionOrder by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
+    var sortMode by remember { mutableStateOf("ترتيب الاختيار") }
     var busy by remember { mutableStateOf(false) }
+    var removeOldAudio by remember { mutableStateOf(true) }
     var startImage by remember { mutableIntStateOf(1) }
     var exportProgress by remember { mutableFloatStateOf(0f) }
     var status by remember {
@@ -200,9 +353,10 @@ fun FastReplaceApp(
                         }
 
                         refs = result.first
+                        val inventory = KineMasterTimelineInspector.inspect(result.second)
 
                         status =
-                            "تم العثور على ${result.first.size} صورة مرتبطة بالمشروع. اختر الصور الجديدة."
+                            "فحص القالب: ${inventory.imageLayers} طبقة صور، ${inventory.audioLayers} طبقة صوت، و${inventory.otherLayers} طبقات أخرى. اختر صورة البداية والصور الجديدة. لم يتم تعديل التوقيتات أو القالب الأصلي."
                     } catch (e: Exception) {
                         status = "تعذر قراءة المشروع: ${e.message}"
                     }
@@ -269,7 +423,9 @@ fun FastReplaceApp(
                         }
                     }
 
+                    selectionOrder = loaded
                     images = loaded
+                    sortMode = "ترتيب الاختيار"
                     status =
                         "تم اختيار ${loaded.size} صورة. راجع ترتيبها قبل إنشاء المشروع."
                 }
@@ -296,13 +452,15 @@ fun FastReplaceApp(
                             error("اختر صوراً جديدة أولاً")
                         }
 
-                        withContext(Dispatchers.IO) {
+                        val removedAudioLayers = withContext(Dispatchers.IO) {
                             ProjectEngine.replace(
+                                context,
                                 resolver,
                                 projectUri!!,
                                 uri,
                                 targetRefs,
-                                useImages
+                                useImages,
+                                removeOldAudio
                             ) { progress ->
                                 scope.launch(Dispatchers.Main) {
                                     exportProgress = progress
@@ -310,8 +468,12 @@ fun FastReplaceApp(
                             }
                         }
 
-                        status =
-                            "اكتمل إنشاء نسخة جديدة. احتفظ بالأصل وافتح الملف الناتج في KineMaster للاختبار."
+                        status = if (removeOldAudio) {
+                            "اكتملت النسخة الجديدة. حُذفت " + removedAudioLayers +
+                                " طبقة صوت قديمة وكُتم صوت الفيديوهات. افتحها في KineMaster للاختبار."
+                        } else {
+                            "اكتمل استبدال الصور في نسخة جديدة. احتفظ بالأصل وافتح الناتج في KineMaster للاختبار."
+                        }
                     } catch (e: Exception) {
                         status = "لم يكتمل الإنشاء: ${e.message}"
                     }
@@ -333,8 +495,7 @@ fun FastReplaceApp(
                     title = {
                         Text(
                             "KineMaster Fast Replace",
-                            fontWeight = FontWeight.Bold
-                        )
+                            fontWeight = FontWeight.Bold                        )
                     }
                 )
             }
@@ -361,25 +522,123 @@ fun FastReplaceApp(
                 )
 
                 Text(
-                    "مشروع جديد مع الحفاظ على الصوت والفيديو وبقية ملفات المشروع دون تغيير متعمد.",
+                    "استبدال الصور داخل نسخة من القالب مع الحفاظ على ترتيب الصور وبقية العناصر.",
                     color = Color.DarkGray
                 )
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = removeOldAudio,
+                        onCheckedChange = { removeOldAudio = it },
+                        enabled = !busy
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("حذف أصوات القالب القديم", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "يحذف مسارات الصوت القديمة ويكتم صوت الفيديوهات، مع الاحتفاظ بصورتها.",
+                            fontSize = 12.sp,
+                            color = Color.Gray
+                        )
+                    }
+                }
+
+                if (savedTemplates.isNotEmpty()) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("قوالبي المحفوظة", fontWeight = FontWeight.Bold)
+                            Text("اختر قالباً محفوظاً سابقاً لبدء حلقة جديدة دون إعادة استيراده.", fontSize = 12.sp, color = Color.Gray)
+                            savedTemplates.forEach { template ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Movie, null, tint = Color(0xFF7654A6))
+                                    Text(template.nameWithoutExtension, Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1)
+                                    TextButton(enabled = !busy, onClick = {
+                                        val uri = Uri.fromFile(template)
+                                        projectUri = uri
+                                        projectName = template.name
+                                        busy = true
+                                        status = "جارٍ فتح القالب المحفوظ وفحصه…"
+                                        scope.launch {
+                                            try {
+                                                val result = withContext(Dispatchers.IO) { ProjectEngine.scan(resolver, uri) }
+                                                refs = result.first
+                                                startImage = 1
+                                                val inventory = KineMasterTimelineInspector.inspect(result.second)
+                                                status = "تم فتح القالب المحفوظ: ${inventory.imageLayers} صورة و${inventory.audioLayers} صوت. الأصل المحفوظ لم يتغير."
+                                            } catch (e: Exception) {
+                                                status = "تعذر فتح القالب المحفوظ: ${e.message}"
+                                            }
+                                            busy = false
+                                        }
+                                    }) { Text("استخدام") }
+                                    IconButton(enabled = !busy, onClick = {
+                                        template.delete()
+                                        savedTemplates = templatesDir.listFiles()?.filter { it.isFile && it.extension.equals("kine", true) }?.sortedBy { it.name.lowercase(Locale.ROOT) } ?: emptyList()
+                                        if (projectUri == Uri.fromFile(template)) {
+                                            projectUri = null
+                                            projectName = ""
+                                            refs = emptyList()
+                                        }
+                                    }) { Icon(Icons.Default.DeleteOutline, "حذف القالب المحفوظ") }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Button(
-                    onClick = {
-                        projectPicker.launch(arrayOf("*/*"))
-                    },
+                    onClick = { projectPicker.launch(arrayOf("*/*")) },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !busy
                 ) {
                     Icon(Icons.Default.FolderOpen, null)
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (projectName.isBlank())
-                            "1. اختر ملف مشروع .kine"
-                        else
-                            "المشروع: $projectName"
-                    )
+                    Text(if (projectName.isBlank()) "استيراد قالب KineMaster جديد" else "القالب الحالي: $projectName")
+                }
+
+                if (projectUri != null) {
+                    OutlinedButton(
+                        onClick = {
+                            val sourceUri = projectUri
+                            if (sourceUri != null && !savingTemplate) {
+                                savingTemplate = true
+                                busy = true
+                                status = "جارٍ حفظ نسخة مستقلة من القالب داخل ManhwaStudio…"
+                                scope.launch {
+                                    try {
+                                        val saved = withContext(Dispatchers.IO) {
+                                            val base = projectName.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9 _-]"), "_").trim().ifBlank { "KineMaster_Template" }
+                                            var destination = File(templatesDir, "$base.kine")
+                                            var suffix = 2
+                                            while (destination.exists()) {
+                                                destination = File(templatesDir, "${base}_$suffix.kine")
+                                                suffix++
+                                            }
+                                            resolver.openInputStream(sourceUri)?.use { input ->
+                                                destination.outputStream().buffered().use { output -> input.copyTo(output) }
+                                            } ?: error("تعذر قراءة ملف القالب")
+                                            destination
+                                        }
+                                        savedTemplates = templatesDir.listFiles()?.filter { it.isFile && it.extension.equals("kine", true) }?.sortedBy { it.name.lowercase(Locale.ROOT) } ?: emptyList()
+                                        status = "تم حفظ القالب محلياً باسم ${saved.name}. يمكنك استخدامه في الحلقات القادمة دون إعادة رفعه."
+                                    } catch (e: Exception) {
+                                        status = "تعذر حفظ القالب: ${e.message}"
+                                    } finally {
+                                        savingTemplate = false
+                                        busy = false
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy && !savingTemplate
+                    ) {
+                        Icon(Icons.Default.BookmarkAdd, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (savingTemplate) "جارٍ حفظ القالب…" else "حفظ هذا القالب على الجهاز")
+                    }
                 }
 
                 if (refs.isNotEmpty()) {
@@ -416,59 +675,57 @@ fun FastReplaceApp(
                             fontWeight = FontWeight.Bold
                         )
 
+                        Text("اختر طريقة الترتيب ثم راجع القائمة قبل التصدير:", fontSize = 12.sp, color = Color.Gray)
+
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.horizontalScroll(
-                                rememberScrollState()
-                            )
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
                         ) {
                             OutlinedButton(
                                 onClick = {
-                                    images = images.sortedBy {
-                                        it.name.lowercase()
-                                    }
-                                    sortMode = "الاسم تصاعدياً"
-                                }
-                            ) {
-                                Text("حسب الاسم")
-                            }
+                                    images = selectionOrder
+                                    sortMode = "ترتيب الاختيار"
+                                },
+                                enabled = !busy
+                            ) { Text("حسب اختياري") }
 
                             OutlinedButton(
                                 onClick = {
-                                    images = images.sortedBy {
-                                        if (it.dateTaken > 0)
-                                            it.dateTaken
-                                        else
-                                            it.dateModified
-                                    }
-                                    sortMode = "الأقدم أولاً"
-                                }
-                            ) {
-                                Text("الأقدم أولاً")
-                            }
+                                    images = selectionOrder.sortedBy { it.name.lowercase(Locale.ROOT) }
+                                    sortMode = "الاسم: A إلى Z"
+                                },
+                                enabled = !busy
+                            ) { Text("الاسم A–Z") }
 
                             OutlinedButton(
                                 onClick = {
-                                    images = images.sortedByDescending {
-                                        if (it.dateTaken > 0)
-                                            it.dateTaken
-                                        else
-                                            it.dateModified
-                                    }
-                                    sortMode = "الأحدث أولاً"
-                                }
-                            ) {
-                                Text("الأحدث أولاً")
-                            }
+                                    images = selectionOrder.sortedByDescending { it.name.lowercase(Locale.ROOT) }
+                                    sortMode = "الاسم: Z إلى A"
+                                },
+                                enabled = !busy
+                            ) { Text("الاسم Z–A") }
 
                             OutlinedButton(
                                 onClick = {
-                                    images = images.reversed()
-                                    sortMode = "معكوس"
-                                }
-                            ) {
-                                Text("عكس")
-                            }
+                                    images = selectionOrder.sortedBy {
+                                        (if (it.dateTaken > 0) it.dateTaken else it.dateModified)
+                                            .takeIf { value -> value > 0 } ?: Long.MAX_VALUE
+                                    }
+                                    sortMode = "التاريخ: الأقدم إلى الأحدث"
+                                },
+                                enabled = !busy
+                            ) { Text("الأقدم ← الأحدث") }
+
+                            OutlinedButton(
+                                onClick = {
+                                    images = selectionOrder.sortedByDescending {
+                                        (if (it.dateTaken > 0) it.dateTaken else it.dateModified)
+                                            .takeIf { value -> value > 0 } ?: Long.MIN_VALUE
+                                    }
+                                    sortMode = "التاريخ: الأحدث إلى الأقدم"
+                                },
+                                enabled = !busy
+                            ) { Text("الأحدث ← الأقدم") }
                         }
 
                         Row(
@@ -484,7 +741,8 @@ fun FastReplaceApp(
                             TextButton(
                                 onClick = {
                                     images = emptyList()
-                                    sortMode = "المعرض"
+                                    selectionOrder = emptyList()
+                                    sortMode = "ترتيب الاختيار"
                                 }
                             ) {
                                 Text("مسح الصور")
@@ -494,8 +752,7 @@ fun FastReplaceApp(
                         val requiredCount =
                             minOf(images.size, refs.size)
 
-                        Text(
-                            "سيتم استبدال: $requiredCount من ${refs.size} صورة أصلية | الصور الزائدة: ${(images.size - refs.size).coerceAtLeast(0)}",
+                        Text(                            "سيتم استبدال: $requiredCount من ${refs.size} صورة أصلية | الصور الزائدة: ${(images.size - refs.size).coerceAtLeast(0)}",
                             fontWeight = FontWeight.SemiBold,
                             color = if (images.size == requiredCount)
                                 Color(0xFF287A45)
@@ -602,10 +859,12 @@ fun FastReplaceApp(
                         fontWeight = FontWeight.SemiBold
                     )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        (1..5).forEach { number ->
+                        (1..refs.size).forEach { number ->
                             FilterChip(
                                 selected = startImage == number,
                                 onClick = { startImage = number },
@@ -618,6 +877,7 @@ fun FastReplaceApp(
                     Button(
                         onClick = {
                             exportProgress = 0f
+                            status = "في انتظار اختيار مكان حفظ نسخة KineMaster الجديدة…"
                             savePicker.launch(
                                 projectName.substringBeforeLast('.') +
                                     "_REPLACED.kine"
@@ -642,10 +902,10 @@ fun FastReplaceApp(
 
                 if (busy) {
                     LinearProgressIndicator(
-                        progress = { exportProgress },
+                        progress = { exportProgress.coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text("جاري التصدير: ${(exportProgress * 100).toInt()}%")
+                    Text("تقدم إنشاء ملف المشروع: ${(exportProgress.coerceIn(0f, 1f) * 100).toInt()}%")
                 }
 
                 Card(
@@ -672,7 +932,6 @@ fun FastReplaceApp(
 
 object ProjectEngine {
     private val imageExt = setOf("jpg", "jpeg", "png", "webp")
-
     fun scan(
         resolver: ContentResolver,
         uri: Uri
@@ -735,73 +994,126 @@ object ProjectEngine {
     }
 
     fun replace(
+        context: Context,
         resolver: ContentResolver,
         source: Uri,
         destination: Uri,
         targets: List<AssetRef>,
         replacements: List<PickedImage>,
+        removeOldAudio: Boolean,
         onProgress: (Float) -> Unit = {}
-    ) {
+    ): Int {
         require(targets.size == replacements.size)
 
         val temp = File.createTempFile("km_replace", ".kine")
+        val temporaryVideoFiles = mutableListOf<File>()
 
-        resolver.openInputStream(source)!!.use { input ->
-            temp.outputStream().use { input.copyTo(it) }
-        }
+        return try {
+            resolver.openInputStream(source)!!.use { input ->
+                temp.outputStream().use { input.copyTo(it) }
+            }
 
-        val map = targets.mapIndexed { i, ref ->
-            ref.entry to replacements[i].uri
-        }.toMap()
+            val map = targets.mapIndexed { i, ref ->
+                ref.entry to replacements[i].uri
+            }.toMap()
 
-        ZipFile(temp).use { zip ->
-            resolver.openOutputStream(destination, "w")!!.use { raw ->
-                ZipOutputStream(BufferedOutputStream(raw)).use { out ->
-                    val entries = zip.entries()
-                    val totalEntries = zip.size().coerceAtLeast(1)
-                    val buffer = ByteArray(128 * 1024)
-                    var completedEntries = 0
+            ZipFile(temp).use { zip ->
+                val projectEntry = zip.entries().asSequence()
+                    .firstOrNull { it.name.endsWith(".kmproject", true) }
+                    ?: error("لم يتم العثور على ملف المشروع الداخلي")
 
-                    while (entries.hasMoreElements()) {
-                        val entry = entries.nextElement()
+                val cleanedProject = if (removeOldAudio) {
+                    KineMasterAudioCleaner.cleanProject(
+                        zip.getInputStream(projectEntry).use { it.readBytes() }
+                    )
+                } else null
 
-                        val newEntry = ZipEntry(entry.name).apply {
-                            time = entry.time
-                            comment = entry.comment
-                        }
+                val silentVideos = mutableMapOf<String, File>()
+                if (removeOldAudio) {
+                    zip.entries().asSequence()
+                        .filter { it.name.substringAfterLast('.', "").equals("mp4", true) }
+                        .forEach { entry ->
+                            val sourceVideo = File.createTempFile("km_video_source_", ".mp4", context.cacheDir)
+                            val silentVideo = File.createTempFile("km_video_silent_", ".mp4", context.cacheDir)
+                            temporaryVideoFiles.add(sourceVideo)
+                            temporaryVideoFiles.add(silentVideo)
 
-                        out.putNextEntry(newEntry)
-
-                        val replacementUri = map[entry.name]
-
-                        if (replacementUri != null) {
-                            resolver.openInputStream(replacementUri)!!.use {
-                                it.copyTo(out)
-                            }
-                        } else {
                             zip.getInputStream(entry).use { input ->
-                                var n: Int
+                                sourceVideo.outputStream().use { input.copyTo(it) }
+                            }
 
-                                while (
-                                    input.read(buffer).also { n = it } > 0
-                                ) {
-                                    out.write(buffer, 0, n)
+                            val result = KineMasterAudioCleaner.makeSilentMp4(sourceVideo, silentVideo)
+                            if (result != null) {
+                                silentVideos[entry.name] = result
+                            } else {
+                                silentVideo.delete()
+                            }
+                            sourceVideo.delete()
+                        }
+                }
+
+                resolver.openOutputStream(destination, "w")!!.use { raw ->
+                    ZipOutputStream(BufferedOutputStream(raw)).use { out ->
+                        // Favor fast export; source media is already compressed (JPEG/MP3/MP4).
+                        out.setLevel(Deflater.BEST_SPEED)
+                        val entries = zip.entries()
+                        val totalEntries = zip.size().coerceAtLeast(1)
+                        val buffer = ByteArray(128 * 1024)
+                        var completedEntries = 0
+
+                        while (entries.hasMoreElements()) {
+                            val entry = entries.nextElement()
+
+                            if (removeOldAudio && KineMasterAudioCleaner.isAudioOnlyAsset(entry.name)) {
+                                completedEntries++
+                                onProgress(completedEntries.toFloat() / totalEntries)
+                                continue
+                            }
+
+                            val newEntry = ZipEntry(entry.name).apply {
+                                time = entry.time
+                                comment = entry.comment
+                            }
+                            out.putNextEntry(newEntry)
+
+                            val replacementUri = map[entry.name]
+                            val silentVideo = silentVideos[entry.name]
+
+                            when {
+                                replacementUri != null -> {
+                                    resolver.openInputStream(replacementUri)!!.use { it.copyTo(out) }
+                                }
+                                cleanedProject != null && entry.name == projectEntry.name -> {
+                                    out.write(cleanedProject.projectBytes)
+                                }
+                                silentVideo != null -> {
+                                    silentVideo.inputStream().use { it.copyTo(out) }
+                                }
+                                else -> {
+                                    zip.getInputStream(entry).use { input ->
+                                        var n: Int
+                                        while (input.read(buffer).also { n = it } > 0) {
+                                            out.write(buffer, 0, n)
+                                        }
+                                    }
                                 }
                             }
-                        }
 
-                        out.closeEntry()
-                        completedEntries++
-                        onProgress(completedEntries.toFloat() / totalEntries)
+                            out.closeEntry()
+                            completedEntries++
+                            onProgress(completedEntries.toFloat() / totalEntries)
+                        }
                     }
                 }
-            }
-        }
 
-        temp.delete()
+                cleanedProject?.removedAudioLayers ?: 0
+            }
+        } finally {
+            temporaryVideoFiles.forEach { it.delete() }
+            temp.delete()
+        }
     }
 }
-
 @OptIn(UnstableApi::class)
 @Composable
 private fun LongCutScreen(onBack: () -> Unit) {
@@ -980,8 +1292,7 @@ private fun LongCutScreen(onBack: () -> Unit) {
 
                 override fun onError(
                     composition: androidx.media3.transformer.Composition,
-                    result: ExportResult,
-                    exception: ExportException
+                    result: ExportResult,                    exception: ExportException
                 ) {
                     exporting = false
                     status =
@@ -1160,8 +1471,7 @@ private fun LongCutScreen(onBack: () -> Unit) {
                                     .aspectRatio(9f / 16f)
                                     .background(Color.White)
                             ) {
-                                bgBitmap?.let {
-                                    Image(
+                                bgBitmap?.let {                                    Image(
                                         it,
                                         null,
                                         Modifier.fillMaxSize(),
@@ -1340,8 +1650,7 @@ private fun LongCutScreen(onBack: () -> Unit) {
                                 containerColor = Color(0xFF202020)
                             )
                         ) {
-                            Row(
-                                Modifier
+                            Row(                                Modifier
                                     .fillMaxWidth()
                                     .padding(12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
