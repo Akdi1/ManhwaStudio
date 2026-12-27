@@ -99,6 +99,24 @@ class KineMasterTimingEditorTest {
         assertEquals(6_000L, KineMasterTimingEditor.inspect(original).last().endMs)
     }
 
+    @Test
+    fun rejectsPartialCueCoverageAfterSelectedStartToAvoidLeavingOldTemplateImages() {
+        val original = project(
+            image("contents/intro.jpg", 0, 2_000),
+            image("contents/episode1.jpg", 2_000, 4_000),
+            image("contents/episode2.jpg", 4_000, 6_000)
+        )
+        val incompleteCues = listOf(
+            TimelineCue(0, 0, 3_000, "first scene")
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            KineMasterTimingEditor.applyCues(
+                original, incompleteCues, timelineStartMs = 2_000, startImageIndex = 1
+            )
+        }
+    }
+
     private fun image(entry: String, start: Long, end: Long): ByteArray {
         val timing = message(
             varintField(100, start),
