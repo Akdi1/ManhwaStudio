@@ -323,13 +323,24 @@ class AiTimelineProcessor(
     }
 
     private fun encodeImage(uri: Uri): String {
-        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: error("تعذر فتح صورة: $uri")
+        // Decode from two short-lived streams instead of retaining the full original file in RAM.
+        // This is especially helpful for large manga screenshots on memory-constrained phones.
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        resolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, bounds)
+        } ?: error("تعذر فتح صورة: $uri")
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "تعذر قراءة أبعاد الصورة: $uri" }
+
         var sample = 1
         while (bounds.outWidth / sample > 900 || bounds.outHeight / sample > 900) sample *= 2
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: error("صيغة الصورة غير مدعومة")
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+        }
+        val bitmap = resolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, options)
+        } ?: error("صيغة الصورة غير مدعومة: $uri")
+
         val output = ByteArrayOutputStream()
         try {
             bitmap.compress(Bitmap.CompressFormat.JPEG, 68, output)
