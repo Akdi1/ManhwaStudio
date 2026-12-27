@@ -88,6 +88,10 @@ fun ManhwaStudioApp(resolver: ContentResolver) {
             screen = "home"
         }
 
+        "timing" -> KineMasterTimingEditorScreen {
+            screen = "home"
+        }
+
         else -> MaterialTheme(
             colorScheme = darkColorScheme(
                 primary = Color(0xFF9B5CFF),
@@ -212,6 +216,23 @@ fun ManhwaStudioApp(resolver: ContentResolver) {
                             Column(Modifier.weight(1f)) {
                                 Text("مزامنة الصور مع التسجيل", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                                 Text("تحليل التسجيل ومراجعة توقيت الصور", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD5E9FF))
+                            }
+                            Icon(Icons.Default.ChevronRight, null)
+                        }
+                    }
+                    item {
+                        Button(
+                            onClick = { screen = "timing" },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 82.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4B4A31)),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+                        ) {
+                            Icon(Icons.Default.Tune, null, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("ضبط مدد الصور", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                Text("اختبار تعديل توقيت صورتين متتاليتين", style = MaterialTheme.typography.bodySmall, color = Color(0xFFF0E8C9))
                             }
                             Icon(Icons.Default.ChevronRight, null)
                         }
