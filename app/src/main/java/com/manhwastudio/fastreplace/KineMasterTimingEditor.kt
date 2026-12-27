@@ -40,7 +40,9 @@ import java.io.File
 import java.net.URLDecoder
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import java.util.zip.Deflater
 
 internal data class KineImageTiming(
     val entry: String,
@@ -125,6 +127,7 @@ internal object KineMasterTimingEditor {
                 )
                 resolver.openOutputStream(destination, "w")?.use { raw ->
                     ZipOutputStream(BufferedOutputStream(raw)).use { out ->
+                        out.setLevel(Deflater.BEST_SPEED)
                         val entries = zip.entries().asSequence().toList()
                         // Measure payload bytes, not ZIP entry count, so large media files
                         // visibly advance the progress indicator while they are copied.
@@ -135,10 +138,18 @@ internal object KineMasterTimingEditor {
                         val buffer = ByteArray(128 * 1024)
                         var writtenBytes = 0L
                         for (entry in entries) {
-                            out.putNextEntry(ZipEntry(entry.name).apply {
+                            val outputEntry = ZipEntry(entry.name).apply {
                                 time = entry.time
                                 comment = entry.comment
-                            })
+                                method = if (entry.method == ZipEntry.STORED) ZipEntry.STORED else ZipEntry.DEFLATED
+                                if (method == ZipEntry.STORED) {
+                                    // Preserve already-uncompressed JPEG/MP3/MP4 assets without recompressing them.
+                                    size = entry.size
+                                    compressedSize = entry.size
+                                    crc = entry.crc
+                                }
+                            }
+                            out.putNextEntry(outputEntry)
                             if (entry.name == projectEntry.name) {
                                 out.write(changed)
                                 writtenBytes += changed.size
