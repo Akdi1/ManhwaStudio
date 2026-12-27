@@ -135,7 +135,7 @@ async function geminiAlign(body: JsonBody, env: Env): Promise<Response> {
       return ok;
     });
     const normalizeForCoverage = (value: string) =>
-      value.normalize("NFC").replace(/[\\s\\p{P}\\p{M}\\u0640]/gu, "");
+      value.normalize("NFC").replace(/[\s\p{P}\p{M}\u0640]/gu, "");
     const alignedText = segments.map((s: any) => s.text).join("");
     const coversTranscript =
       normalizeForCoverage(alignedText) === normalizeForCoverage(body.transcript);
