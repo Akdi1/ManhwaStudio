@@ -29,15 +29,20 @@ data class AiProviderExecution<T>(
 )
 
 /**
- * Zero-budget mode: only Gemini is eligible. Paid API providers are intentionally excluded.
- * Executes one logical stage using the configured provider order.
+ * Tries providers in the configured priority order, but only when the user has explicitly
+ * consented to that provider for this task. The caller controls zero-budget policy by
+ * passing only providers that are actually available and permitted for the current account.
  *
  * The caller must pass only providers covered by the user's explicit cloud-consent.
  * Provider adapters should throw AiProviderRequestException for known API failures.
  * This class does not upload files, store credentials, or infer user consent.
  */
 class AiProviderFallbackCoordinator(
-    private val priority: List<AiProvider> = listOf(AiProvider.GEMINI)
+    private val priority: List<AiProvider> = listOf(
+        AiProvider.GEMINI,
+        AiProvider.CHATGPT,
+        AiProvider.CLAUDE
+    )
 ) {
     init {
         require(priority.isNotEmpty()) { "يجب تحديد محرك واحد على الأقل" }
