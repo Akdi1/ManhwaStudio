@@ -69,8 +69,8 @@ internal object KineMasterTimingEditor {
             .sortedWith(compareBy<KineImageTiming> { it.startMs }.thenBy { it.entry })
 
     /**
-     * Applies reviewed audio-relative cues to every existing image layer.
-     * timelineStartMs anchors cue zero to the first replaced image, preserving the intro.
+     * Applies reviewed audio-relative cues to existing image layers beginning at startImageIndex.
+     * timelineStartMs anchors cue zero to the selected first replaced image, preserving earlier layers.
      * This edits only verified image timing fields; it does not create layers or insert audio.
      */
     fun applyCues(
@@ -567,7 +567,7 @@ internal fun KineMasterTimingEditorScreen(onBack: () -> Unit) {
                             context, resolver, input, destination, cues, firstImageIndex
                         ) { value -> scope.launch { progress = value } }
                     }
-                    status = "اكتملت النسخة الجديدة. تبدأ توقيتات الصوت عند أول صورة في المشروع؛ لم تتم إضافة مسار صوت جديد."
+                    status = "اكتملت النسخة الجديدة. تم ضبط مدد الصور ابتداءً من الصورة المختارة؛ لم تتم إضافة مسار صوت جديد."
                 } catch (e: Exception) {
                     status = e.message ?: "فشل تطبيق التوقيتات."
                 } finally { busy = false }
@@ -673,7 +673,7 @@ internal fun KineMasterTimingEditorScreen(onBack: () -> Unit) {
                     val firstIndex = startImageNumber.toIntOrNull()?.minus(1)
                     val remainingImages = firstIndex?.let { images.size - it } ?: 0
                     Text(
-                        "ستبقى الصور السابقة كما هي، ويبدأ الصوت عند الصورة رقم " +
+                        "ستبقى الصور السابقة كما هي، وتبدأ مدد الصور المستوردة عند الصورة رقم " +
                             (firstIndex?.plus(1) ?: "؟") +
                             ". ستُضبط " + importedCues.size + " صورة فقط، ولن تتغير الصور اللاحقة.",
                         style = MaterialTheme.typography.bodySmall
