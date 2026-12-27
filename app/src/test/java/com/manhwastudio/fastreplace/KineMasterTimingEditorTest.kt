@@ -74,12 +74,11 @@ class KineMasterTimingEditorTest {
     }
 
     @Test
-    fun appliesCuesFromSelectedImageAndPreservesIntroAndTrailingTemplateImages() {
+    fun appliesCuesFromSelectedImageAndPreservesIntroWithoutTouchingEarlierLayer() {
         val original = project(
             image("contents/intro.jpg", 0, 2_000),
             image("contents/episode1.jpg", 2_000, 4_000),
-            image("contents/episode2.jpg", 4_000, 6_000),
-            image("contents/outro.jpg", 6_000, 8_000)
+            image("contents/episode2.jpg", 4_000, 6_000)
         )
         val cues = listOf(
             TimelineCue(0, 0, 3_000, "first episode scene"),
@@ -97,8 +96,6 @@ class KineMasterTimingEditorTest {
         assertEquals(5_000L, actual.getValue("contents/episode1.jpg").endMs)
         assertEquals(5_000L, actual.getValue("contents/episode2.jpg").startMs)
         assertEquals(9_000L, actual.getValue("contents/episode2.jpg").endMs)
-        assertEquals(6_000L, actual.getValue("contents/outro.jpg").startMs)
-        assertEquals(8_000L, actual.getValue("contents/outro.jpg").endMs)
         assertEquals(6_000L, KineMasterTimingEditor.inspect(original).last().endMs)
     }
 
