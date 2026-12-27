@@ -14,6 +14,7 @@ data class TimelineCheckpoint(
     val provider: AiProvider = AiProvider.GEMINI,
     val cloudConsent: Boolean = false,
     val transcript: String = "",
+    val scriptText: String = "",
     val completedStage: String = "INPUTS_SELECTED",
     val cues: List<TimelineCue> = emptyList()
 )
@@ -46,6 +47,7 @@ class TimelineCheckpointStore(context: Context) {
             .put("images", imageArray)
             .put("provider", checkpoint.provider.name)
             .put("transcript", checkpoint.transcript)
+            .put("scriptText", checkpoint.scriptText)
             .put("completedStage", checkpoint.completedStage)
             .put("cues", cueArray)
         prefs.edit().putString(KEY_CHECKPOINT, json.toString()).apply()
@@ -90,6 +92,7 @@ class TimelineCheckpointStore(context: Context) {
                 provider = provider,
                 cloudConsent = false,
                 transcript = json.optString("transcript", ""),
+                scriptText = json.optString("scriptText", ""),
                 completedStage = json.optString("completedStage", "INPUTS_SELECTED"),
                 cues = cues
             )
