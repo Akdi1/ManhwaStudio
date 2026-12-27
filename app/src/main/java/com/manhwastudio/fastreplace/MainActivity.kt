@@ -1076,20 +1076,28 @@ object ProjectEngine {
                                 continue
                             }
 
+                            val replacementUri = map[entry.name]
+                            val silentVideo = silentVideos[entry.name]
+                            val projectChanged = cleanedProject != null && entry.name == projectEntry.name
+                            val unchangedStoredAsset = replacementUri == null && silentVideo == null &&
+                                !projectChanged && entry.method == ZipEntry.STORED
                             val newEntry = ZipEntry(entry.name).apply {
                                 time = entry.time
                                 comment = entry.comment
+                                method = if (unchangedStoredAsset) ZipEntry.STORED else ZipEntry.DEFLATED
+                                if (method == ZipEntry.STORED) {
+                                    size = entry.size
+                                    compressedSize = entry.size
+                                    crc = entry.crc
+                                }
                             }
                             out.putNextEntry(newEntry)
-
-                            val replacementUri = map[entry.name]
-                            val silentVideo = silentVideos[entry.name]
 
                             when {
                                 replacementUri != null -> {
                                     resolver.openInputStream(replacementUri)!!.use { it.copyTo(out) }
                                 }
-                                cleanedProject != null && entry.name == projectEntry.name -> {
+                                projectChanged -> {
                                     out.write(cleanedProject.projectBytes)
                                 }
                                 silentVideo != null -> {
