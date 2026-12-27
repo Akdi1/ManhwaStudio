@@ -82,7 +82,7 @@ internal object KineMasterTimingEditor {
         val timeline = findTimeline(project)
         val layers = readLayers(timeline)
         val ordered = layers.sortedWith(
-            compareBy<Layer> { it.timing.startMs }.thenBy { it.fieldIndex }
+            compareBy<Layer> { it.timing.startMs }.thenBy { it.timing.entry }
         )
         val duration = cues.lastOrNull()?.endMs ?: 0L
         TimelineValidator.validate(cues, ordered.size, duration)
