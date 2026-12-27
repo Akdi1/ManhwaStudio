@@ -161,6 +161,7 @@ class AiTimelineProcessor(
         durationMs: Long,
         preferred: AiProvider,
         consented: Set<AiProvider>,
+        providedTranscript: String? = null,
         onProgress: (AiTimelineProgress) -> Unit
     ): TimelineAnalysis {
         require(durationMs > 0) { "مدة التسجيل غير صالحة" }
@@ -181,25 +182,48 @@ class AiTimelineProcessor(
             .put("fileName", audioUri.lastPathSegment?.substringAfterLast('/') ?: "recording.mp3")
             .put("data", Base64.encodeToString(audioBytes, Base64.NO_WRAP))
 
-        val transcriptionProviders = consented.intersect(setOf(AiProvider.GEMINI, AiProvider.CHATGPT))
         val coordinator = AiProviderFallbackCoordinator()
-        val transcription = coordinator.execute(
-            consentedProviders = transcriptionProviders,
-            preferredProvider = preferred
-        ) { provider ->
-            val route = if (provider == AiProvider.GEMINI) "/v1/transcribe/gemini" else "/v1/transcribe/openai"
-            val result = client.post(route, JSONObject().put("audio", audioJson).put("durationMs", durationMs))
-            parseTranscript(result).also { payload ->
-                if (payload.text.isBlank()) throw AiProviderRequestException(
-                    AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
-                    "لم يرجع محرك التفريغ نصاً صوتياً."
+        val supplied = providedTranscript?.trim().orEmpty()
+        val aligned = if (supplied.isNotBlank()) {
+            require(AiProvider.GEMINI in consented) {
+                "يجب السماح لـ Gemini بمحاذاة النص مع الصوت في وضع 0 درهم."
+            }
+            onProgress(AiTimelineProgress("محاذاة النص الذي أدخلته مع التسجيل الصوتي…", 1, imageUris.size + 1))
+            coordinator.execute(
+                consentedProviders = setOf(AiProvider.GEMINI),
+                preferredProvider = AiProvider.GEMINI
+            ) {
+                val response = client.post(
+                    "/v1/align/gemini",
+                    JSONObject().put("audio", audioJson).put("transcript", supplied).put("durationMs", durationMs)
                 )
+                val payload = parseTranscript(response).copy(text = supplied)
+                if (payload.timedText.isBlank()) throw AiProviderRequestException(
+                    AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
+                    "لم نحصل على توقيتات للكلام من التسجيل. جرّب تسجيلاً أوضح."
+                )
+                payload
+            }
+        } else {
+            val transcriptionProviders = consented.intersect(setOf(AiProvider.GEMINI, AiProvider.CHATGPT))
+            coordinator.execute(
+                consentedProviders = transcriptionProviders,
+                preferredProvider = preferred
+            ) { provider ->
+                val route = if (provider == AiProvider.GEMINI) "/v1/transcribe/gemini" else "/v1/transcribe/openai"
+                val result = client.post(route, JSONObject().put("audio", audioJson).put("durationMs", durationMs))
+                parseTranscript(result).also { payload ->
+                    if (payload.text.isBlank()) throw AiProviderRequestException(
+                        AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
+                        "لم يرجع محرك التفريغ نصاً صوتياً."
+                    )
+                }
             }
         }
-        val transcript = transcription.value.text
-        val timestampedTranscript = transcription.value.timedText
-        val usedProviders = linkedSetOf(transcription.provider)
-        onProgress(AiTimelineProgress("اكتمل تفريغ الصوت عبر ${transcription.provider.title}. بدء مطابقة الصور…", 1, imageUris.size + 1))
+        val transcript = aligned.value.text
+        val timestampedTranscript = aligned.value.timedText
+        val usedProviders = linkedSetOf(aligned.provider)
+        onProgress(AiTimelineProgress("اكتملت محاذاة النص مع الصوت عبر ${aligned.provider.title}. بدء مطابقة الصور…", 1, imageUris.size + 1))
 
         val cuesByIndex = mutableMapOf<Int, TimelineCue>()
         val batchSize = 8
