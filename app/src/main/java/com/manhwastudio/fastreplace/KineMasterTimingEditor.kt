@@ -86,9 +86,12 @@ internal object KineMasterTimingEditor {
             compareBy<Layer> { it.timing.startMs }.thenBy { it.timing.entry }
         )
         require(startImageIndex in ordered.indices) { "موضع أول صورة مستبدلة غير صالح." }
-        val targetLayers = ordered.drop(startImageIndex)
+        val targetLayers = ordered.drop(startImageIndex).take(cues.size)
+        require(targetLayers.size == cues.size) {
+            "عدد التوقيتات يتجاوز عدد طبقات الصور المتبقية بعد موضع البداية."
+        }
         val duration = cues.lastOrNull()?.endMs ?: 0L
-        TimelineValidator.validate(cues, targetLayers.size, duration)
+        TimelineValidator.validate(cues, cues.size, duration)
         val edits = targetLayers.mapIndexed { index, layer ->
             val cue = cues[index]
             val start = Math.addExact(timelineStartMs, cue.startMs)
@@ -509,6 +512,7 @@ internal fun KineMasterTimingEditorScreen(onBack: () -> Unit) {
     var deltaMs by remember { mutableStateOf(0L) }
     var importedCues by remember { mutableStateOf<List<TimelineCue>>(emptyList()) }
     var timingJsonName by remember { mutableStateOf("لم يتم اختيار ملف توقيتات") }
+    var startImageNumber by remember { mutableStateOf("1") }
 
     val timingJsonPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -551,7 +555,8 @@ internal fun KineMasterTimingEditorScreen(onBack: () -> Unit) {
     ) { destination ->
         val input = source
         val cues = importedCues
-        if (destination != null && input != null && cues.isNotEmpty()) {
+        val firstImageIndex = startImageNumber.toIntOrNull()?.minus(1)
+        if (destination != null && input != null && cues.isNotEmpty() && firstImageIndex != null) {
             busy = true
             progress = 0f
             status = "جارٍ تطبيق التوقيتات على نسخة جديدة من المشروع…"
@@ -559,7 +564,7 @@ internal fun KineMasterTimingEditorScreen(onBack: () -> Unit) {
                 try {
                     withContext(Dispatchers.IO) {
                         KineMasterTimingEditor.exportCuesCopy(
-                            context, resolver, input, destination, cues
+                            context, resolver, input, destination, cues, firstImageIndex
                         ) { value -> scope.launch { progress = value } }
                     }
                     status = "اكتملت النسخة الجديدة. تبدأ توقيتات الصوت عند أول صورة في المشروع؛ لم تتم إضافة مسار صوت جديد."
@@ -657,18 +662,32 @@ internal fun KineMasterTimingEditorScreen(onBack: () -> Unit) {
                 Text(timingJsonName)
                 if (importedCues.isNotEmpty()) {
                     Text("التوقيتات المستوردة: " + importedCues.size + " صورة")
+                    OutlinedTextField(
+                        value = startImageNumber,
+                        onValueChange = { startImageNumber = it.filter(Char::isDigit).take(4) },
+                        label = { Text("رقم أول صورة مستبدلة في القالب (1 = الأولى)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        singleLine = true
+                    )
+                    val firstIndex = startImageNumber.toIntOrNull()?.minus(1)
+                    val remainingImages = firstIndex?.let { images.size - it } ?: 0
                     Text(
-                        "سيُحافظ على المقدمة، ويبدأ التوقيت عند أول صورة في المشروع. يجب أن يطابق عدد التوقيتات عدد طبقات الصور الموجودة.",
+                        "ستبقى الصور السابقة كما هي، ويبدأ الصوت عند الصورة رقم " +
+                            (firstIndex?.plus(1) ?: "؟") +
+                            ". ستُضبط " + importedCues.size + " صورة فقط، ولن تتغير الصور اللاحقة.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Button(
                         onClick = { saveCuesPicker.launch("ManhwaStudio_synced_timing.kine") },
-                        enabled = !busy && source != null && images.size == importedCues.size,
+                        enabled = !busy && source != null && firstIndex != null &&
+                            firstIndex in images.indices && importedCues.size <= remainingImages,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("تطبيق التوقيتات وإنشاء نسخة KineMaster") }
-                    if (images.isNotEmpty() && images.size != importedCues.size) {
+                    if (firstIndex != null && (firstIndex !in images.indices || importedCues.size > remainingImages)) {
                         Text(
-                            "عدد الصور في المشروع (" + images.size + ") لا يطابق عدد التوقيتات (" + importedCues.size + "). لم نبدأ التعديل.",
+                            "عدد الصور المتبقية بعد نقطة البداية (" + remainingImages +
+                                ") لا يكفي للتوقيتات (" + importedCues.size + "). لم نبدأ التعديل.",
                             color = MaterialTheme.colorScheme.error
                         )
                     }
