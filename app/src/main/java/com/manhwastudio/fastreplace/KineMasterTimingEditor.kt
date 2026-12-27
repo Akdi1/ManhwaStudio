@@ -140,7 +140,12 @@ internal object KineMasterTimingEditor {
                             val outputEntry = ZipEntry(entry.name).apply {
                                 time = entry.time
                                 comment = entry.comment
-                                method = if (entry.method == ZipEntry.STORED) ZipEntry.STORED else ZipEntry.DEFLATED
+                                // The embedded project bytes changed; its old ZIP CRC/size are no longer valid.
+                                method = if (entry.name != projectEntry.name && entry.method == ZipEntry.STORED) {
+                                    ZipEntry.STORED
+                                } else {
+                                    ZipEntry.DEFLATED
+                                }
                                 if (method == ZipEntry.STORED) {
                                     // Preserve already-uncompressed JPEG/MP3/MP4 assets without recompressing them.
                                     size = entry.size
