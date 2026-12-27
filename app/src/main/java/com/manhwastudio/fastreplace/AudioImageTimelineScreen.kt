@@ -36,6 +36,7 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
 
     var audioUri by remember { mutableStateOf(initialCheckpoint?.audioUri?.let { Uri.parse(it) }) }
     var audioName by remember { mutableStateOf(initialCheckpoint?.audioName ?: "لم يتم اختيار تسجيل") }
+    var scriptText by remember { mutableStateOf(initialCheckpoint?.scriptText ?: "") }
     var durationMs by remember { mutableLongStateOf(initialCheckpoint?.durationMs ?: 0L) }
     val restoredImages: List<TimelineImage> = initialCheckpoint?.images?.map { saved ->
         TimelineImage(Uri.parse(saved.uri), saved.name)
@@ -67,7 +68,7 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
     }
     var pendingExport by remember { mutableStateOf("") }
 
-    LaunchedEffect(audioUri, audioName, durationMs, images, provider, analysis) {
+    LaunchedEffect(audioUri, audioName, durationMs, images, provider, analysis, scriptText) {
         if (audioUri == null && images.isEmpty()) {
             checkpointStore.clear()
         } else {
@@ -80,6 +81,7 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                     provider = provider,
                     cloudConsent = false,
                     transcript = analysis?.transcript.orEmpty(),
+                    scriptText = scriptText,
                     completedStage = if (analysis != null) "ANALYSIS_READY_FOR_REVIEW" else "INPUTS_SELECTED",
                     cues = analysis?.cues.orEmpty()
                 )
@@ -173,6 +175,10 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
             status = "اختر التسجيل وصورة واحدة على الأقل."
             return
         }
+        if (scriptText.isBlank()) {
+            status = "ألصق النص الذي استُخدم لإنشاء هذا التسجيل أولاً."
+            return
+        }
         if (workerUrl.isBlank() || accessToken.isBlank()) {
             settingsExpanded = true
             status = "أدخل عنوان Cloudflare Worker ورمز الوصول أولاً."
@@ -188,7 +194,7 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
         }
         busy = true
         analysis = null
-        status = "بدأ التحليل. سيُرسل التسجيل أولاً إلى محرك التفريغ المصرّح به، ثم تُرسل الصور على مجموعات صغيرة."
+        status = "بدأت محاذاة النص الموجود مع الصوت؛ لن نعيد تفريغ التسجيل. بعد ذلك ستُحلل الصور على مجموعات صغيرة."
         scope.launch {
             try {
                 val settings = AiGatewaySettings(workerUrl.trim().trimEnd('/'), accessToken.trim())
@@ -199,7 +205,8 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                         imageUris = images.map { it.uri },
                         durationMs = durationMs,
                         preferred = provider,
-                        consented = consentedProviders
+                        consented = consentedProviders,
+                        providedTranscript = scriptText
                     ) { update ->
                         scope.launch(Dispatchers.Main) {
                             progress = update.message
@@ -240,8 +247,22 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                     if (durationMs > 0) Text("المدة: ${formatTime(durationMs)}", color = androidx.compose.ui.graphics.Color(0xFFFFC64A))
                 }
                 item {
+                    Text("2. النص المستخدم في توليد الصوت", style = MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(
+                        value = scriptText,
+                        onValueChange = { scriptText = it; analysis = null },
+                        enabled = !busy,
+                        label = { Text("ألصق النص الكامل هنا") },
+                        placeholder = { Text("الصق النص نفسه الذي حوّلته إلى صوت…") },
+                        minLines = 5,
+                        maxLines = 10,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("سيستخدم التطبيق التسجيل لتحديد توقيت نطق النص والوقفات، دون إعادة تفريغه إلى نص.", color = androidx.compose.ui.graphics.Color.LightGray)
+                }
+                item {
                     Button(onClick = { imagePicker.launch(arrayOf("image/*")) }, enabled = audioUri != null && !busy, modifier = Modifier.fillMaxWidth()) {
-                        Text("2. اختيار الصور بالترتيب")
+                        Text("3. اختيار الصور بالترتيب")
                     }
                     Text("عدد الصور: ${images.size}", color = androidx.compose.ui.graphics.Color.White)
                 }
@@ -278,7 +299,7 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                 }
                 item {
                     Divider()
-                    Text("3. محرك البداية", style = MaterialTheme.typography.titleMedium)
+                    Text("4. محرك محاذاة النص والصوت", style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(
                         value = "Gemini (الخيار الوحيد في وضع 0 درهم)",
                         onValueChange = {},
@@ -286,12 +307,12 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                         label = { Text("محرك التحليل") },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text("تم إيقاف OpenAI وClaude API لتجنب الخدمات التي قد تتطلب الدفع. Gemini نفسه لا يُستخدم إلا بعد التأكد من توفر مستوى مجاني وعدم تفعيل فوترة مدفوعة.", color = androidx.compose.ui.graphics.Color.LightGray)
+                    Text("يستخدم Gemini التسجيل والنص الذي أدخلته لمحاذاة المقاطع زمنياً، ثم يقارن الصور بالسياق. التوقيتات تقديرية وتحتاج معاينة، ولا نضمن الدقة الكاملة دون مراجعة.", color = androidx.compose.ui.graphics.Color.LightGray)
                 }
                 item {
                     Divider()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("4. إعداد الاتصال", style = MaterialTheme.typography.titleMedium)
+                        Text("5. إعداد الاتصال", style = MaterialTheme.typography.titleMedium)
                         TextButton(onClick = { settingsExpanded = !settingsExpanded }) {
                             Text(if (settingsExpanded) "إخفاء" else "إظهار")
                         }
@@ -324,7 +345,7 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                 }
                 item {
                     Divider()
-                    Text("5. الموافقة على مشاركة البيانات", style = MaterialTheme.typography.titleMedium)
+                    Text("6. الموافقة على مشاركة البيانات", style = MaterialTheme.typography.titleMedium)
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(
                             checked = AiProvider.GEMINI in consentedProviders,
@@ -334,7 +355,7 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                             }
                         )
                         Column {
-                            Text("أسمح لـ Gemini باستلام التسجيل والصور لهذه المهمة")
+                            Text("أسمح لـ Gemini باستلام التسجيل والنص والصور لهذه المهمة")
                             Text("لا توافق إلا بعد التحقق من أن حساب Gemini يستخدم المستوى المجاني دون فوترة.", color = androidx.compose.ui.graphics.Color.LightGray, style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -355,7 +376,7 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                     Text(status, color = androidx.compose.ui.graphics.Color(0xFFFFC64A))
                     if (analysis != null) {
                         Text("المحركات المستخدمة: ${analysis!!.providersUsed.joinToString("، ") { it.title }}", color = androidx.compose.ui.graphics.Color.LightGray)
-                        Text("النص المفرغ", style = MaterialTheme.typography.titleMedium)
+                        Text("النص الذي قدمته وتوقيتاته في التسجيل", style = MaterialTheme.typography.titleMedium)
                         Text(analysis!!.transcript.take(1800), color = androidx.compose.ui.graphics.Color.LightGray)
                         Text("7. مراجعة التوقيتات", style = MaterialTheme.typography.titleLarge)
                         Text("يمكنك تعديل بداية أي صورة. نهاية الصورة السابقة تتغير تلقائياً. الصورة الأولى تبدأ من الصفر.", color = androidx.compose.ui.graphics.Color.LightGray)
@@ -435,6 +456,7 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                             checkpointStore.clear()
                             audioUri = null
                             audioName = "لم يتم اختيار تسجيل"
+                            scriptText = ""
                             durationMs = 0L
                             images = emptyList()
                             analysis = null
