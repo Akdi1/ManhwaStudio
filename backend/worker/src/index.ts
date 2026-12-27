@@ -116,7 +116,7 @@ async function geminiAlign(body: JsonBody, env: Env): Promise<Response> {
         { text: prompt },
         { inline_data: { mime_type: body.audio.mimeType, data: body.audio.data } }
       ] }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: 8192 }
+      generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: 16384 }
     })
   });
   const data: any = await upstream.json().catch(() => ({}));
@@ -134,7 +134,19 @@ async function geminiAlign(body: JsonBody, env: Env): Promise<Response> {
       if (ok) previousEnd = s.endMs;
       return ok;
     });
-    if (!valid || segments.length === 0) return reply(502, { error: "ALIGNMENT_INVALID", message: "تعذر الحصول على مقاطع متتابعة ذات توقيتات صالحة." });
+    const normalizeForCoverage = (value: string) =>
+      value.normalize("NFC").replace(/[\\s\\p{P}\\p{M}\\u0640]/gu, "");
+    const alignedText = segments.map((s: any) => s.text).join("");
+    const coversTranscript =
+      normalizeForCoverage(alignedText) === normalizeForCoverage(body.transcript);
+    if (!valid || segments.length === 0 || !coversTranscript) {
+      return reply(502, {
+        error: coversTranscript ? "ALIGNMENT_INVALID" : "ALIGNMENT_INCOMPLETE",
+        message: coversTranscript
+          ? "تعذر الحصول على مقاطع متتابعة ذات توقيتات صالحة."
+          : "لم تغطِّ المقاطع النص الكامل الذي أدخلته؛ أعد المحاولة أو قسّم التسجيل والنص إلى أجزاء."
+      });
+    }
     return reply(200, { provider: "GEMINI", model, transcript: body.transcript, segments });
   } catch {
     return reply(502, { error: "ALIGNMENT_PARSE_FAILED", message: "تعذر تحليل نتيجة محاذاة النص مع الصوت." });
