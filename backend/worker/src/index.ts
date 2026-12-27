@@ -93,6 +93,50 @@ function makePrompt(body: JsonBody): string {
     `\nعدد الصور في المشروع كله: ${total}. هذه المجموعة تبدأ من رقم الصورة العالمي ${offset} (ترقيم يبدأ من صفر).`).slice(0, 30_000);
 }
 
+async function geminiAlign(body: JsonBody, env: Env): Promise<Response> {
+  if (!env.GEMINI_API_KEY) return reply(503, { error: "GEMINI_NOT_CONFIGURED" });
+  if (!body.audio || !body.transcript?.trim()) return reply(400, { error: "AUDIO_AND_USER_TRANSCRIPT_REQUIRED" });
+  const prompt = [
+    "هذا نص مكتوب مسبقاً ومطابق للتسجيل الصوتي. لا تعِد تفريغ الصوت ولا تعِد صياغة النص.",
+    "مهمتك محاذاة النص المعطى مع الصوت: قسّم النص إلى مقاطع متتابعة قصيرة، وأعط لكل مقطع توقيت البداية والنهاية الفعليين بالميلي ثانية كما يُنطق في التسجيل.",
+    "لا توزع التوقيتات بالتساوي على طول النص. استمع إلى سرعة النطق والوقفات والصمت، وراعِ الكلمات السريعة والبطيئة.",
+    "حافظ على كلمات النص كما هي وبنفس الترتيب. إذا كان جزء من النص غير مسموع أو لا يطابق التسجيل، أعد خطأ واضحاً بدلاً من اختراع توقيت.",
+    "أعد JSON فقط بالشكل: {\"transcript\":\"النص كما هو\",\"segments\":[{\"startMs\":0,\"endMs\":2400,\"text\":\"مقطع مطابق حرفياً للنص\"}]}",
+    "يجب أن تكون المقاطع غير متداخلة، مع ترك فترات الصمت بين المقاطع عند وجودها.",
+    "مدة التسجيل: " + (body.durationMs ?? 0) + " ميلي ثانية.",
+    "النص المقدم من المستخدم:\\n" + body.transcript
+  ].join("\\n");
+  const model = env.GEMINI_MODEL ?? "gemini-2.5-flash";
+  const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [
+        { text: prompt },
+        { inline_data: { mime_type: body.audio.mimeType, data: body.audio.data } }
+      ] }],
+      generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: 8192 }
+    })
+  });
+  const data: any = await upstream.json().catch(() => ({}));
+  if (!upstream.ok) return reply(upstream.status, { error: "GEMINI_UPSTREAM_ERROR", details: data });
+  const output = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
+  try {
+    const parsed = JSON.parse(output);
+    const segments = Array.isArray(parsed.segments) ? parsed.segments : [];
+    const valid = segments.every((s: any) =>
+      Number.isFinite(s.startMs) && Number.isFinite(s.endMs) &&
+      s.startMs >= 0 && s.endMs > s.startMs &&
+      s.endMs <= (body.durationMs ?? Number.MAX_SAFE_INTEGER) &&
+      typeof s.text === "string" && s.text.trim().length > 0
+    );
+    if (!valid || segments.length === 0) return reply(502, { error: "ALIGNMENT_INVALID", message: "تعذر الحصول على مقاطع ذات توقيتات صالحة." });
+    return reply(200, { provider: "GEMINI", model, transcript: body.transcript, segments });
+  } catch {
+    return reply(502, { error: "ALIGNMENT_PARSE_FAILED", message: "تعذر تحليل نتيجة محاذاة النص مع الصوت." });
+  }
+}
+
 async function geminiTranscribe(body: JsonBody, env: Env): Promise<Response> {
   if (!env.GEMINI_API_KEY) return reply(503, { error: "GEMINI_NOT_CONFIGURED" });
   if (!body.audio) return reply(400, { error: "AUDIO_REQUIRED" });
@@ -288,6 +332,7 @@ export default {
           message: "تم تعطيل OpenAI وClaude API في وضع 0 درهم."
         });
       }
+      if (url.pathname === "/v1/align/gemini") return await geminiAlign(body, env);
       if (url.pathname === "/v1/transcribe/gemini") return await geminiTranscribe(body, env);
       if (url.pathname === "/v1/analyze/gemini") return await geminiAnalyze(body, env);
       return reply(404, { error: "NOT_FOUND" });
