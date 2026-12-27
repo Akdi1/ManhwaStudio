@@ -1,0 +1,85 @@
+package com.manhwakings.fastreplace
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+
+class KineMasterAudioCleanerTest {
+
+    @Test
+    fun removesOnlyAudioLayersAndReportsTheirAssetReferences() {
+        val audioAsset = "kmm://path-rel/contents%2Fnarration.mp3"
+        val original = project(
+            layer(3, audioAsset),
+            layer(7, "kmm://path-rel/contents%2Fpanel.jpg"),
+            layer(4, null)
+        )
+
+        val cleaned = KineMasterAudioCleaner.cleanProject(original)
+        val inventory = KineMasterTimelineInspector.inspect(cleaned.projectBytes)
+
+        assertEquals(1, cleaned.removedAudioLayers)
+        assertTrue(cleaned.removedAudioAssets.contains("contents/narration.mp3"))
+        assertEquals(1, inventory.imageLayers)
+        assertEquals(0, inventory.audioLayers)
+        assertEquals(1, inventory.otherLayers)
+        assertEquals(2, KineMasterTimelineInspector.inspect(original).let {
+            it.imageLayers + it.audioLayers
+        })
+    }
+
+    private fun project(vararg layers: ByteArray): ByteArray {
+        val timeline = message(*layers.map { lengthField(2, it) }.toTypedArray())
+        return ByteArrayOutputStream().apply {
+            write(byteArrayOf(0xF3.toByte(), 0x4B, 0x4D, 0xEA.toByte(), 0, 0, 0, 0))
+            write("TLIN".toByteArray(Charsets.US_ASCII))
+            write(
+                byteArrayOf(
+                    (timeline.size ushr 24).toByte(),
+                    (timeline.size ushr 16).toByte(),
+                    (timeline.size ushr 8).toByte(),
+                    timeline.size.toByte()
+                )
+            )
+            write(timeline)
+        }.toByteArray()
+    }
+
+    private fun layer(type: Int, asset: String?): ByteArray {
+        val metadata = if (asset == null) {
+            byteArrayOf()
+        } else {
+            message(lengthField(112, asset.toByteArray(Charsets.UTF_8)))
+        }
+        return message(
+            varintField(3, type.toLong()),
+            if (asset == null) byteArrayOf() else lengthField(6, metadata)
+        )
+    }
+
+    private fun message(vararg fields: ByteArray): ByteArray =
+        ByteArrayOutputStream().apply { fields.forEach(::write) }.toByteArray()
+
+    private fun varintField(number: Int, value: Long): ByteArray =
+        ByteArrayOutputStream().apply {
+            writeVarint((number shl 3).toLong())
+            writeVarint(value)
+        }.toByteArray()
+
+    private fun lengthField(number: Int, value: ByteArray): ByteArray =
+        ByteArrayOutputStream().apply {
+            writeVarint(((number shl 3) or 2).toLong())
+            writeVarint(value.size.toLong())
+            write(value)
+        }.toByteArray()
+
+    private fun ByteArrayOutputStream.writeVarint(raw: Long) {
+        var value = raw
+        while ((value and -128L) != 0L) {
+            write(((value and 0x7F) or 0x80).toInt())
+            value = value ushr 7
+        }
+        write(value.toInt())
+    }
+}
