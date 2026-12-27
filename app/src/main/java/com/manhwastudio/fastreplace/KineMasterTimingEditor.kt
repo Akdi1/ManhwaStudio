@@ -105,7 +105,7 @@ internal object KineMasterTimingEditor {
         val rewritten = rewriteTimelineMany(timeline, edits)
         val result = replaceTimeline(project, rewritten)
         val verified = readLayers(findTimeline(result)).associateBy { it.fieldIndex }
-        ordered.forEachIndexed { index, original ->
+        targetLayers.forEachIndexed { index, original ->
             val cue = cues[index]
             val actual = verified[original.fieldIndex]?.timing
                 ?: error("اختفت طبقة الصورة ${index + 1} بعد التعديل.")
