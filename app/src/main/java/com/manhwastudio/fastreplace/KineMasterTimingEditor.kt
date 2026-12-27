@@ -86,10 +86,11 @@ internal object KineMasterTimingEditor {
             compareBy<Layer> { it.timing.startMs }.thenBy { it.timing.entry }
         )
         require(startImageIndex in ordered.indices) { "موضع أول صورة مستبدلة غير صالح." }
-        val targetLayers = ordered.drop(startImageIndex).take(cues.size)
-        require(targetLayers.size == cues.size) {
-            "عدد التوقيتات يتجاوز عدد طبقات الصور المتبقية بعد موضع البداية."
+        val remainingLayers = ordered.drop(startImageIndex)
+        require(cues.size == remainingLayers.size) {
+            "يجب أن يطابق عدد التوقيتات عدد طبقات الصور المتبقية بعد موضع البداية؛ تجنباً لترك صور القالب القديمة أو الكتابة خارجها."
         }
+        val targetLayers = remainingLayers
         val duration = cues.lastOrNull()?.endMs ?: 0L
         TimelineValidator.validate(cues, cues.size, duration)
         val edits = targetLayers.mapIndexed { index, layer ->
@@ -675,19 +676,20 @@ internal fun KineMasterTimingEditorScreen(onBack: () -> Unit) {
                     Text(
                         "ستبقى الصور السابقة كما هي، وتبدأ مدد الصور المستوردة عند الصورة رقم " +
                             (firstIndex?.plus(1) ?: "؟") +
-                            ". ستُضبط " + importedCues.size + " صورة فقط، ولن تتغير الصور اللاحقة.",
+                            ". يجب أن يطابق عدد التوقيتات عدد الصور المتبقية تماماً حتى لا تبقى صور قديمة من القالب.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Button(
                         onClick = { saveCuesPicker.launch("ManhwaStudio_synced_timing.kine") },
                         enabled = !busy && source != null && firstIndex != null &&
-                            firstIndex in images.indices && importedCues.size <= remainingImages,
+                            firstIndex in images.indices && importedCues.size == remainingImages,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("تطبيق التوقيتات وإنشاء نسخة KineMaster") }
-                    if (firstIndex != null && (firstIndex !in images.indices || importedCues.size > remainingImages)) {
+                    if (firstIndex != null && (firstIndex !in images.indices || importedCues.size != remainingImages)) {
                         Text(
-                            "عدد الصور المتبقية بعد نقطة البداية (" + remainingImages +
-                                ") لا يكفي للتوقيتات (" + importedCues.size + "). لم نبدأ التعديل.",
+                            "يجب أن يساوي عدد التوقيتات (" + importedCues.size +
+                                ") عدد الصور المتبقية بعد نقطة البداية (" + remainingImages +
+                                "). لن نترك صور قالب قديمة أو نعدل صوراً خارج النطاق.",
                             color = MaterialTheme.colorScheme.error
                         )
                     }
