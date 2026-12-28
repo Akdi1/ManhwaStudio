@@ -171,11 +171,23 @@ class AiTimelineProcessor(
         }
 
         onProgress(AiTimelineProgress("قراءة التسجيل الصوتي محلياً…", 0, imageUris.size + 1))
-        val audioBytes = resolver.openInputStream(audioUri)?.use { it.readBytes() }
-            ?: error("تعذر فتح التسجيل")
-        require(audioBytes.size <= MAX_AUDIO_BYTES) {
-            "حجم التسجيل أكبر من حد هذه النسخة (25 ميغابايت). قلّل حجمه أو قسّمه إلى أجزاء قبل التحليل."
-        }
+        val audioBytes = resolver.openInputStream(audioUri)?.use { input ->
+            // Stop after the limit instead of readBytes(), which could exhaust phone RAM
+            // before the size check when a very large recording is selected.
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= MAX_AUDIO_BYTES) {
+                    "حجم التسجيل أكبر من حد هذه النسخة (25 ميغابايت). قلّل حجمه أو قسّمه إلى أجزاء قبل التحليل."
+                }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        } ?: error("تعذر فتح التسجيل")
         val audioName = audioUri.lastPathSegment?.substringAfterLast('/') ?: "recording"
         val audioMime = resolveAudioMime(resolver.getType(audioUri), audioName)
         val audioJson = JSONObject()
