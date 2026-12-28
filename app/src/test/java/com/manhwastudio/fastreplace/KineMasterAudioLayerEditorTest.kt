@@ -37,6 +37,35 @@ class KineMasterAudioLayerEditorTest {
         assertTrue("An unknown KineMaster audio layer must never be synthesized", failure != null)
     }
 
+
+    @Test
+    fun retimesDelayedAudioLayerWithoutChangingItsSavedIdentityOrName() {
+        val delayedHex =
+            "08f896a8a0ead487e5bb0110a69af5a799adaeb8191803328401a8068f05b006e016c806e907d006e011d80600e0060ff806648207226b6d6d3a2f2f706174682d72656c2f636f6e74656e7473253246313030312e6d7033920707312e2e2e6d7033980700a00700a80700d00700da0704008ae001e207026464f00700f80700800800900800980800a00800a80800c20800ca0800d20800e00864e80800"
+        val layer = delayedHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val edited = KineMasterAudioLayerEditor.retimeExistingAudio(
+            projectWithTimelineLayer(layer), timelineStartMs = 3_000L, sourceDurationMs = 90_000L
+        )
+        val audio = KineMasterAudioLayerInspector.inspect(edited.projectBytes).single()
+        assertEquals(3_000L, audio.timelineStartMs)
+        assertEquals(93_000L, audio.timelineEndMs)
+        assertEquals(90_000L, audio.sourceDurationMs)
+        assertEquals(1001L, audio.assetId)
+        assertEquals("1...mp3", audio.displayName)
+    }
+
+    @Test
+    fun rejectsTemplateWithMultipleAudioLayersRatherThanGuessingWhichToReplace() {
+        val layer = audioLayerHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val timeline = byteArrayOf(0x12) + encodeVarint(layer.size.toLong()) + layer +
+            byteArrayOf(0x12) + encodeVarint(layer.size.toLong()) + layer
+        val project = projectWithTimelineBytes(timeline)
+        val failure = runCatching {
+            KineMasterAudioLayerEditor.retimeExistingAudio(project, 0L, 10_000L)
+        }.exceptionOrNull()
+        assertTrue("Multiple audio layers must be rejected", failure != null)
+    }
+
     private fun encodeVarint(value: Long): ByteArray {
         var remaining = value
         val out = ByteArrayOutputStream()
@@ -50,6 +79,10 @@ class KineMasterAudioLayerEditorTest {
 
     private fun projectWithTimelineLayer(layer: ByteArray): ByteArray {
         val timeline = byteArrayOf(0x12) + encodeVarint(layer.size.toLong()) + layer
+        return projectWithTimelineBytes(timeline)
+    }
+
+    private fun projectWithTimelineBytes(timeline: ByteArray): ByteArray {
         return ByteArrayOutputStream().apply {
             write(byteArrayOf(0xF3.toByte(), 0x4B, 0x4D, 0xEA.toByte(), 0, 0, 0, 1))
             write("TLIN".toByteArray(Charsets.US_ASCII))
