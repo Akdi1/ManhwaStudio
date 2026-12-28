@@ -330,6 +330,9 @@ fun FastReplaceApp(
     var busy by remember { mutableStateOf(false) }
     var removeOldAudio by remember { mutableStateOf(true) }
     var startImage by remember { mutableIntStateOf(1) }
+    var narrationUri by remember { mutableStateOf<Uri?>(null) }
+    var narrationName by remember { mutableStateOf("لم يتم اختيار تسجيل جديد") }
+    var narrationDurationMs by remember { mutableLongStateOf(0L) }
     var exportProgress by remember { mutableFloatStateOf(0f) }
     var status by remember {
         mutableStateOf("اختر مشروع KineMaster ثم الصور الجديدة")
@@ -434,6 +437,34 @@ fun FastReplaceApp(
             }
         }
 
+    val narrationPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, uri)
+                val duration = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_DURATION
+                )?.toLongOrNull() ?: 0L
+                require(duration > 0L) { "تعذر قراءة مدة التسجيل." }
+                narrationUri = uri
+                narrationDurationMs = duration
+                narrationName = uri.lastPathSegment?.substringAfterLast('/') ?: "narration"
+                status = "تم اختيار التسجيل الجديد: $narrationName — ${formatTime(duration)}. سيبدأ عند أول صورة مستبدلة."
+            } catch (e: Exception) {
+                narrationUri = null
+                narrationDurationMs = 0L
+                status = "تعذر قراءة التسجيل: ${e.message}"
+            } finally {
+                retriever.release()
+            }
+        }
+    }
+
     val savePicker =
         rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -469,7 +500,9 @@ fun FastReplaceApp(
                                 uri,
                                 targetRefs,
                                 useImages,
-                                removeOldAudio
+                                removeOldAudio,
+                                narrationUri,
+                                narrationDurationMs
                             ) { progress ->
                                 scope.launch(Dispatchers.Main) {
                                     exportProgress = progress
@@ -477,7 +510,10 @@ fun FastReplaceApp(
                             }
                         }
 
-                        status = if (removeOldAudio) {
+                        status = if (narrationUri != null) {
+                            "اكتملت نسخة الصور والصوت الجديد. بدأ الصوت عند أول صورة مستبدلة (الصورة " +
+                                startImage + ")، وتم كتم صوت الفيديوهات. افتح المشروع في KineMaster لاختبار التشغيل."
+                        } else if (removeOldAudio) {
                             "اكتملت النسخة الجديدة. حُذفت " + removedAudioLayers +
                                 " طبقة صوت قديمة وكُتم صوت الفيديوهات. افتحها في KineMaster للاختبار."
                         } else {
@@ -552,6 +588,30 @@ fun FastReplaceApp(
                             color = Color.Gray
                         )
                     }
+                }
+
+                OutlinedButton(
+                    onClick = { narrationPicker.launch(arrayOf("audio/*")) },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("اختيار تسجيل الحلقة الجديد (اختياري)") }
+                Text(
+                    if (narrationUri == null) narrationName
+                    else "$narrationName — المدة ${formatTime(narrationDurationMs)}",
+                    color = Color.DarkGray,
+                    fontSize = 12.sp
+                )
+                if (narrationUri != null) {
+                    TextButton(enabled = !busy, onClick = {
+                        narrationUri = null
+                        narrationDurationMs = 0L
+                        narrationName = "لم يتم اختيار تسجيل جديد"
+                    }) { Text("إزالة التسجيل المختار") }
+                    Text(
+                        "سيُستبدل مسار الصوت الوحيد الموجود في القالب، مع الحفاظ على هويته الداخلية، ويبدأ عند توقيت أول صورة مستبدلة. يلزم أن يحتوي القالب على مسار صوت واحد محفوظ مسبقاً.",
+                        color = Color(0xFF805000),
+                        fontSize = 12.sp
+                    )
                 }
 
                 if (savedTemplates.isNotEmpty()) {
