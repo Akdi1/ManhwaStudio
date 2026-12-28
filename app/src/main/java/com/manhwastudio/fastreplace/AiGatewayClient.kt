@@ -176,10 +176,11 @@ class AiTimelineProcessor(
         require(audioBytes.size <= MAX_AUDIO_BYTES) {
             "حجم التسجيل أكبر من حد هذه النسخة (25 ميغابايت). قلّل حجمه أو قسّمه إلى أجزاء قبل التحليل."
         }
-        val audioMime = resolver.getType(audioUri) ?: "audio/mpeg"
+        val audioName = audioUri.lastPathSegment?.substringAfterLast('/') ?: "recording"
+        val audioMime = resolveAudioMime(resolver.getType(audioUri), audioName)
         val audioJson = JSONObject()
-            .put("mimeType", normalizeAudioMime(audioMime))
-            .put("fileName", audioUri.lastPathSegment?.substringAfterLast('/') ?: "recording.mp3")
+            .put("mimeType", audioMime)
+            .put("fileName", audioName)
             .put("data", Base64.encodeToString(audioBytes, Base64.NO_WRAP))
 
         val coordinator = AiProviderFallbackCoordinator()
@@ -374,12 +375,35 @@ class AiTimelineProcessor(
         return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
     }
 
-    private fun normalizeAudioMime(mime: String): String = when (mime.lowercase()) {
+    companion object { private const val MAX_AUDIO_BYTES = 25 * 1024 * 1024 }
+}
+
+/** Resolve generic/missing content-provider MIME values from the selected file extension. */
+internal fun resolveAudioMime(mimeType: String?, sourceName: String?): String {
+    val supplied = mimeType.orEmpty().substringBefore(';').trim().lowercase()
+    val extension = sourceName.orEmpty().substringAfterLast('.', "").lowercase()
+    val inferred = when (extension) {
+        "mp3" -> "audio/mpeg"
+        "m4a", "mp4" -> "audio/mp4"
+        "wav" -> "audio/wav"
+        "aac" -> "audio/aac"
+        "ogg", "oga" -> "audio/ogg"
+        "webm" -> "audio/webm"
+        "flac" -> "audio/flac"
+        "amr" -> "audio/amr"
+        "3gp", "3gpp" -> "audio/3gpp"
+        else -> ""
+    }
+    val resolved = if (supplied.isBlank() || supplied == "application/octet-stream") inferred else supplied
+    require(resolved in setOf(
+        "audio/mpeg", "audio/mp3", "audio/mp4", "audio/m4a", "audio/x-m4a",
+        "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg", "audio/webm",
+        "audio/flac", "audio/3gpp", "audio/amr"
+    )) { "تعذر تحديد صيغة التسجيل الصوتي. اختر ملفاً بصيغة MP3 أو M4A أو WAV أو AAC أو OGG أو FLAC أو AMR." }
+    return when (resolved) {
         "audio/mp3" -> "audio/mpeg"
         "audio/m4a", "audio/x-m4a" -> "audio/mp4"
         "audio/x-wav" -> "audio/wav"
-        else -> mime
+        else -> resolved
     }
-
-    companion object { private const val MAX_AUDIO_BYTES = 25 * 1024 * 1024 }
 }
