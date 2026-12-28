@@ -106,6 +106,9 @@ internal object KineMasterAudioCleaner {
         return CleanResult(output.toByteArray(), removedCount, removedAssets)
     }
 
+    fun isRemovedAudioAsset(name: String, removedAssets: Set<String>): Boolean =
+        name in removedAssets
+
     fun isAudioOnlyAsset(name: String): Boolean {
         val ext = name.substringAfterLast('.', "").lowercase()
         return ext in setOf("mp3", "m4a", "aac", "wav", "ogg", "opus", "flac", "wma")
