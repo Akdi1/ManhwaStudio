@@ -1133,7 +1133,7 @@ object ProjectEngine {
 
                             out.closeEntry()
                         }
-                        onProgress(1f)
+                        onProgress(0.99f)
                     }
                 }
 
@@ -1166,6 +1166,7 @@ object ProjectEngine {
                     input.copyTo(output, bufferSize = 256 * 1024)
                 }
             }
+            onProgress(1f)
             removedAudioLayers
         } finally {
             temporaryVideoFiles.forEach { it.delete() }
