@@ -30,6 +30,33 @@ class KineMasterAudioCleanerTest {
     }
 
     @Test
+    fun removesAllThreeAudioLayersAndKeepsImageAndOtherLayers() {
+        val original = project(
+            layer(3, "kmm://path-rel/contents%2Fvoice-one.mp3"),
+            layer(7, "kmm://path-rel/contents%2Fpanel.jpg"),
+            layer(3, "kmm://path-rel/contents%2Fvoice-two.mp3"),
+            layer(4, null),
+            layer(3, "kmm://path-rel/contents%2Fmusic.mp3")
+        )
+
+        val cleaned = KineMasterAudioCleaner.cleanProject(original)
+        val inventory = KineMasterTimelineInspector.inspect(cleaned.projectBytes)
+
+        assertEquals(3, cleaned.removedAudioLayers)
+        assertEquals(
+            setOf(
+                "contents/voice-one.mp3",
+                "contents/voice-two.mp3",
+                "contents/music.mp3"
+            ),
+            cleaned.removedAudioAssets
+        )
+        assertEquals(1, inventory.imageLayers)
+        assertEquals(0, inventory.audioLayers)
+        assertEquals(1, inventory.otherLayers)
+    }
+
+    @Test
     fun decodesPlusInAudioAssetNameWithoutConsumingFollowingFields() {
         val metadata = message(
             lengthField(112, "kmm://path-rel/contents%2Fvoice+take.mp3".toByteArray(Charsets.UTF_8)),
