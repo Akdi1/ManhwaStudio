@@ -26,7 +26,10 @@ private data class TimelineImage(val uri: Uri, val name: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AudioImageTimelineScreen(onBack: () -> Unit) {
+fun AudioImageTimelineScreen(
+    onBack: () -> Unit,
+    onApply: (TimelineHandoff) -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val checkpointStore = remember { TimelineCheckpointStore(context) }
@@ -449,6 +452,20 @@ fun AudioImageTimelineScreen(onBack: () -> Unit) {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("8. تصدير التوقيتات بعد المراجعة") }
                     }
+                }
+                item {
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                val reviewed = TimelineValidator.validate(analysis!!.cues, images.size, durationMs)
+                                onApply(TimelineHandoff(audioUri!!.toString(), durationMs, reviewed))
+                            } catch (e: Exception) {
+                                status = "تعذر تمرير التوقيتات إلى الاستبدال: ${e.message}"
+                            }
+                        },
+                        enabled = analysis != null && !busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("تطبيق التوقيتات في Fast Replace") }
                 }
                 item {
                     OutlinedButton(
