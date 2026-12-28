@@ -336,7 +336,7 @@ fun FastReplaceApp(
     var busy by remember { mutableStateOf(false) }
     var removeOldAudio by remember { mutableStateOf(true) }
     var startImage by remember { mutableIntStateOf(1) }
-    var narrationUri by remember(initialHandoff) { mutableStateOf(initialHandoff?.audioUri?.let(Uri::parse)) }
+    var narrationUri by remember(initialHandoff) { mutableStateOf(initialHandoff?.audioUri?.let { Uri.parse(it) }) }
     var narrationName by remember(initialHandoff) { mutableStateOf(if (initialHandoff == null) "لم يتم اختيار تسجيل جديد" else "تسجيل من التحليل الدلالي") }
     var narrationDurationMs by remember(initialHandoff) { mutableLongStateOf(initialHandoff?.durationMs ?: 0L) }
     var semanticCues by remember(initialHandoff) { mutableStateOf(initialHandoff?.cues) }
@@ -615,6 +615,7 @@ fun FastReplaceApp(
                     TextButton(enabled = !busy, onClick = {
                         narrationUri = null
                         narrationDurationMs = 0L
+                        semanticCues = null
                         narrationName = "لم يتم اختيار تسجيل جديد"
                     }) { Text("إزالة التسجيل المختار") }
                     Text(
@@ -946,7 +947,10 @@ fun FastReplaceApp(
                         (1..refs.size).forEach { number ->
                             FilterChip(
                                 selected = startImage == number,
-                                onClick = { startImage = number },
+                                onClick = {
+                                    if (startImage != number) semanticCues = null
+                                    startImage = number
+                                },
                                 enabled = !busy && refs.size >= number,
                                 label = { Text("الصورة $number") }
                             )
