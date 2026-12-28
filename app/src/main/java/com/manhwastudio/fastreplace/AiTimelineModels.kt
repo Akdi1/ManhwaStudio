@@ -46,5 +46,6 @@ object TimelineValidator {
 data class TimelineHandoff(
     val audioUri: String,
     val durationMs: Long,
+    val imageUris: List<String>,
     val cues: List<TimelineCue>
 )
