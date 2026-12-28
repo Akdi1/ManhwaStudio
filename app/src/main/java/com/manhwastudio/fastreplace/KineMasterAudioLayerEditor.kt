@@ -98,14 +98,14 @@ internal object KineMasterAudioLayerEditor {
                 val changedLayer = replaceLengthField(layer, metadataField, changedMetadata)
                 val changedTimeline = replaceLengthField(timeline, audioField, changedLayer)
                 writeChunk(output, tag, changedTimeline)
-                result = Result(output.toByteArray(), "contents/$assetName", timelineStartMs, timelineEndMs, sourceDurationMs)
+                result = Result(ByteArray(0), "contents/$assetName", timelineStartMs, timelineEndMs, sourceDurationMs)
             } else {
                 output.write(projectBytes, position, end - position)
             }
             position = end
         }
         require(timelineSeen && result != null) { "لم يتم العثور على جزء TLIN أو مسار صوت." }
-        return result!!
+        return result!!.copy(projectBytes = output.toByteArray())
     }
 
     private fun rewrite(data: ByteArray, replacements: Map<Int, Long>): ByteArray {
