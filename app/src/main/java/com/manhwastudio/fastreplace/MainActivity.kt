@@ -1016,6 +1016,8 @@ object ProjectEngine {
         targets: List<AssetRef>,
         replacements: List<PickedImage>,
         removeOldAudio: Boolean,
+        narrationUri: Uri? = null,
+        narrationDurationMs: Long = 0L,
         onProgress: (Float) -> Unit = {}
     ): Int {
         require(targets.size == replacements.size)
@@ -1044,12 +1046,31 @@ object ProjectEngine {
                 }
                 val projectEntry = projectEntries.single()
 
-                val cleanedProject = if (removeOldAudio) {
-                    KineMasterAudioCleaner.cleanProject(
-                        zip.getInputStream(projectEntry).use { it.readBytes() }
+                val originalProjectBytes = zip.getInputStream(projectEntry).use { it.readBytes() }
+                val retimedAudio = if (narrationUri != null) {
+                    require(removeOldAudio) {
+                        "فعّل حذف صوت القالب القديم قبل إضافة تسجيل الحلقة."
+                    }
+                    require(targets.isNotEmpty()) { "اختر الصور الجديدة أولاً." }
+                    val firstTarget = targets.first().entry
+                    val firstImage = KineMasterTimingEditor.inspect(originalProjectBytes)
+                        .singleOrNull { it.entry == firstTarget }
+                        ?: error("تعذر تحديد بداية أول صورة مستبدلة داخل القالب.")
+                    val edited = KineMasterAudioLayerEditor.retimeExistingAudio(
+                        originalProjectBytes, firstImage.startMs, narrationDurationMs
                     )
+                    require(zip.getEntry(edited.assetEntry) != null) {
+                        "ملف الصوت المرجعي غير موجود داخل القالب: ${edited.assetEntry}"
+                    }
+                    edited
                 } else null
 
+                val cleanedProject = if (removeOldAudio && retimedAudio == null) {
+                    KineMasterAudioCleaner.cleanProject(originalProjectBytes)
+                } else null
+
+                val projectBytesToWrite = retimedAudio?.projectBytes ?: cleanedProject?.projectBytes
+                val narrationAssetEntry = retimedAudio?.assetEntry
                 removedAudioLayers = cleanedProject?.removedAudioLayers ?: 0
                 val silentVideos = mutableMapOf<String, File>()
                 if (removeOldAudio) {
@@ -1082,14 +1103,20 @@ object ProjectEngine {
                         val entries = zip.entries().asSequence().toList()
                         fun estimatedSize(entry: java.util.zip.ZipEntry): Long {
                             if (removeOldAudio && (cleanedProject != null && KineMasterAudioCleaner.isRemovedAudioAsset(entry.name, cleanedProject.removedAudioAssets))) return 0L
+                            if (narrationAssetEntry != null && entry.name == narrationAssetEntry) {
+                                return try {
+                                    resolver.openAssetFileDescriptor(narrationUri!!, "r")?.use { it.length }
+                                        ?.takeIf { it >= 0L } ?: entry.size.coerceAtLeast(0L)
+                                } catch (_: Exception) { entry.size.coerceAtLeast(0L) }
+                            }
                             map[entry.name]?.let { uri ->
                                 val measured = try {
                                     resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
                                 } catch (_: Exception) { null }
                                 return measured?.takeIf { it >= 0L } ?: entry.size.coerceAtLeast(0L)
                             }
-                            if (cleanedProject != null && entry.name == projectEntry.name) {
-                                return cleanedProject.projectBytes.size.toLong()
+                            if (projectBytesToWrite != null && entry.name == projectEntry.name) {
+                                return projectBytesToWrite.size.toLong()
                             }
                             return silentVideos[entry.name]?.length() ?: entry.size.coerceAtLeast(0L)
                         }
@@ -1114,8 +1141,9 @@ object ProjectEngine {
                             if (removeOldAudio && (cleanedProject != null && KineMasterAudioCleaner.isRemovedAudioAsset(entry.name, cleanedProject.removedAudioAssets))) continue
 
                             val replacementUri = map[entry.name]
+                                ?: if (narrationAssetEntry != null && entry.name == narrationAssetEntry) narrationUri else null
                             val silentVideo = silentVideos[entry.name]
-                            val projectChanged = cleanedProject != null && entry.name == projectEntry.name
+                            val projectChanged = projectBytesToWrite != null && entry.name == projectEntry.name
                             val unchangedStoredAsset = replacementUri == null && silentVideo == null &&
                                 !projectChanged && entry.method == ZipEntry.STORED
                             val newEntry = ZipEntry(entry.name).apply {
@@ -1135,8 +1163,10 @@ object ProjectEngine {
                                     copyTracked(resolver.openInputStream(replacementUri) ?: error("تعذر قراءة الصورة البديلة."))
                                 }
                                 projectChanged -> {
-                                    out.write(cleanedProject.projectBytes)
-                                    writtenBytes += cleanedProject.projectBytes.size
+                                    val changedProjectBytes = projectBytesToWrite
+                                        ?: error("بيانات المشروع المعدلة غير موجودة.")
+                                    out.write(changedProjectBytes)
+                                    writtenBytes += changedProjectBytes.size
                                     reportProgress()
                                 }
                                 silentVideo != null -> {
@@ -1169,7 +1199,23 @@ object ProjectEngine {
                 val inventory = KineMasterTimelineInspector.inspect(
                     verified.getInputStream(projectEntries.single()).use { it.readBytes() }
                 )
-                if (removeOldAudio) {
+                if (retimedAudio != null) {
+                    require(inventory.audioLayers == 1) {
+                        "فشل التحقق: يجب أن يحتوي المشروع الناتج على مسار الصوت الجديد وحده."
+                    }
+                    val audio = KineMasterAudioLayerInspector.inspect(
+                        verified.getInputStream(projectEntries.single()).use { it.readBytes() }
+                    ).single()
+                    require(
+                        audio.assetEntry == retimedAudio.assetEntry &&
+                            audio.timelineStartMs == retimedAudio.timelineStartMs &&
+                            audio.timelineEndMs == retimedAudio.timelineEndMs &&
+                            audio.sourceDurationMs == retimedAudio.sourceDurationMs
+                    ) { "فشل التحقق من مسار الصوت الجديد." }
+                    require(verified.getEntry(retimedAudio.assetEntry) != null) {
+                        "ملف الصوت الجديد غير موجود داخل الحزمة."
+                    }
+                } else if (removeOldAudio) {
                     require(inventory.audioLayers == 0) {
                         "فشل التحقق: ما زالت هناك مسارات صوت قديمة داخل الخط الزمني."
                     }
