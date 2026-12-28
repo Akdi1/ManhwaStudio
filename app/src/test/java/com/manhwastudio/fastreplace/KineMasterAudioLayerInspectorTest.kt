@@ -87,6 +87,19 @@ class KineMasterAudioLayerInspectorTest {
     }
 
     @Test
+    fun timelineInventoryRejectsOverflowingProtobufVarint() {
+        val malformedLayer = byteArrayOf(
+            0x08,
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x02
+        )
+        val failure = runCatching {
+            KineMasterTimelineInspector.inspect(projectWithTimelineLayer(malformedLayer))
+        }.exceptionOrNull()
+        assertTrue("Timeline inventory must reject overflowing protobuf varints", failure != null)
+    }
+
+    @Test
     fun returnsEmptyWhenTimelineHasNoAudioLayer() {
         // Field 3 is the observed layer-type field; 7 represents an image layer.
         val imageLayer = byteArrayOf(0x18, 0x07)
