@@ -27,6 +27,30 @@ class KineMasterAudioLayerEditorTest {
     }
 
     @Test
+    fun acceptsMp3NarrationForSavedMp3Asset() {
+        KineMasterAudioLayerEditor.requireCompatibleAudioFormat(
+            "contents/1001.mp3", "audio/mpeg", "episode.mp3"
+        )
+    }
+
+    @Test
+    fun rejectsM4aNarrationForSavedMp3Asset() {
+        val failure = runCatching {
+            KineMasterAudioLayerEditor.requireCompatibleAudioFormat(
+                "contents/1001.mp3", "audio/mp4", "episode.m4a"
+            )
+        }.exceptionOrNull()
+        assertTrue("A codec/container mismatch must fail before export", failure != null)
+    }
+
+    @Test
+    fun acceptsWavNarrationForSavedWavAsset() {
+        KineMasterAudioLayerEditor.requireCompatibleAudioFormat(
+            "contents/narration.wav", "audio/wav", "episode.wav"
+        )
+    }
+
+    @Test
     fun refusesToInventAudioLayerWhenTemplateHasNone() {
         val imageLayer = byteArrayOf(0x18, 0x07)
         val failure = runCatching {
