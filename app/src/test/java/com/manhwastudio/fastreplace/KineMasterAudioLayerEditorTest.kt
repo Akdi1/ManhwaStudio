@@ -79,20 +79,24 @@ class KineMasterAudioLayerEditorTest {
     }
 
     @Test
-    fun rejectsTemplateWithMultipleAudioLayersRatherThanGuessingWhichToReplace() {
+    fun replacesMultipleAudioLayersWithOneNarrationLayer() {
         val layer = audioLayerHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         val timeline = byteArrayOf(0x12) + encodeVarint(layer.size.toLong()) + layer +
             byteArrayOf(0x12) + encodeVarint(layer.size.toLong()) + layer
         val project = projectWithTimelineBytes(timeline)
-        val failure = runCatching {
-            KineMasterAudioLayerEditor.retimeExistingAudio(project, 0L, 10_000L)
-        }.exceptionOrNull()
-        assertTrue("Multiple audio layers must be rejected", failure != null)
+
+        val edited = KineMasterAudioLayerEditor.retimeExistingAudio(project, 1_500L, 10_000L)
+        val audioLayers = KineMasterAudioLayerInspector.inspect(edited.projectBytes)
+
+        assertEquals("Only one narration layer should remain", 1, audioLayers.size)
+        assertEquals("contents/1001.mp3", edited.assetEntry)
+        assertEquals(1_500L, audioLayers.single().timelineStartMs)
+        assertEquals(11_500L, audioLayers.single().timelineEndMs)
     }
 
 
     @Test
-    fun rejectsTemplateWithThreeAudioLayersRatherThanReplacingOnlyOne() {
+    fun replacesThreeAudioLayersWithOneNarrationLayerAndKeepsTimelineValid() {
         val layer = audioLayerHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         val timeline = ByteArrayOutputStream().apply {
             repeat(3) {
@@ -103,12 +107,13 @@ class KineMasterAudioLayerEditorTest {
         }.toByteArray()
         val project = projectWithTimelineBytes(timeline)
 
-        val failure = runCatching {
-            KineMasterAudioLayerEditor.retimeExistingAudio(project, 0L, 30_000L)
-        }.exceptionOrNull()
+        val edited = KineMasterAudioLayerEditor.retimeExistingAudio(project, 2_000L, 30_000L)
+        val audioLayers = KineMasterAudioLayerInspector.inspect(edited.projectBytes)
 
-        assertTrue("A three-track template must be rejected until safe replacement is implemented", failure != null)
-        assertEquals(3, KineMasterAudioLayerInspector.inspect(project).size)
+        assertEquals("All previous audio layers must collapse to one narration layer", 1, audioLayers.size)
+        assertEquals("contents/1001.mp3", edited.assetEntry)
+        assertEquals(2_000L, audioLayers.single().timelineStartMs)
+        assertEquals(32_000L, audioLayers.single().timelineEndMs)
     }
 
     private fun encodeVarint(value: Long): ByteArray {
