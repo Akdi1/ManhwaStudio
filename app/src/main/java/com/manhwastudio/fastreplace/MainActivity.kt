@@ -1026,9 +1026,12 @@ object ProjectEngine {
 
             var removedAudioLayers = 0
             ZipFile(temp).use { zip ->
-                val projectEntry = zip.entries().asSequence()
-                    .firstOrNull { it.name.endsWith(".kmproject", true) }
-                    ?: error("لم يتم العثور على ملف المشروع الداخلي")
+                val projectEntries = zip.entries().asSequence()
+                    .filter { it.name.endsWith(".kmproject", true) }.toList()
+                require(projectEntries.size == 1) {
+                    "يجب أن يحتوي القالب على ملف مشروع داخلي واحد فقط."
+                }
+                val projectEntry = projectEntries.single()
 
                 val cleanedProject = if (removeOldAudio) {
                     KineMasterAudioCleaner.cleanProject(
