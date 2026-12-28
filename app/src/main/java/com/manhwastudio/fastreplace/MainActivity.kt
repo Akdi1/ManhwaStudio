@@ -987,9 +987,13 @@ object ProjectEngine {
                 "لم يتم العثور على صور مرتبطة بالخط الزمني"
             }
 
-            refs.forEach {
-                require(zip.getEntry(it.entry) != null) {
-                    "ملف صورة مفقود: ${it.display}"
+            refs.forEach { ref ->
+                val imageEntry = zip.getEntry(ref.entry)
+                    ?: error("ملف صورة مفقود: ${ref.display}")
+                // Read referenced image bytes so ZipFile verifies the entry CRC during import.
+                zip.getInputStream(imageEntry).use { input ->
+                    val buffer = ByteArray(128 * 1024)
+                    while (input.read(buffer) != -1) { /* verify complete image entry */ }
                 }
             }
 
