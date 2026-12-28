@@ -1,0 +1,202 @@
+package com.manhwakings.fastreplace
+
+import java.io.ByteArrayOutputStream
+
+/**
+ * Conservative editor for an audio layer already saved by KineMaster.
+ * It never synthesizes a new layer: exactly one existing audio layer is required.
+ * Unknown protobuf fields and the saved asset URI/ID are preserved byte-for-byte.
+ */
+internal object KineMasterAudioLayerEditor {
+    data class Result(
+        val projectBytes: ByteArray,
+        val assetEntry: String,
+        val timelineStartMs: Long,
+        val timelineEndMs: Long,
+        val sourceDurationMs: Long
+    )
+
+    private data class Field(
+        val number: Int,
+        val wire: Int,
+        val start: Int,
+        val end: Int,
+        val payloadStart: Int = -1,
+        val payloadEnd: Int = -1,
+        val value: Long? = null
+    )
+
+    fun retimeExistingAudio(
+        projectBytes: ByteArray,
+        timelineStartMs: Long,
+        sourceDurationMs: Long
+    ): Result {
+        require(timelineStartMs >= 0L) { "بداية الصوت غير صالحة." }
+        require(sourceDurationMs > 0L) { "مدة ملف الصوت غير صالحة." }
+        val timelineEndMs = Math.addExact(timelineStartMs, sourceDurationMs)
+        require(projectBytes.size >= 16) { "ملف المشروع الداخلي قصير جداً." }
+        require(
+            projectBytes[0] == 0xF3.toByte() && projectBytes[1] == 0x4B.toByte() &&
+                projectBytes[2] == 0x4D.toByte() && projectBytes[3] == 0xEA.toByte()
+        ) { "صيغة ملف KineMaster غير معروفة." }
+
+        var position = 8
+        var timelineSeen = false
+        var result: Result? = null
+        val output = ByteArrayOutputStream(projectBytes.size)
+        output.write(projectBytes, 0, 8)
+        while (position < projectBytes.size) {
+            require(position + 8 <= projectBytes.size) { "بيانات حاوية المشروع غير مكتملة." }
+            val tag = String(projectBytes, position, 4, Charsets.US_ASCII)
+            val length = readInt(projectBytes, position + 4)
+            val payloadStart = position + 8
+            val payloadEnd = payloadStart.toLong() + length.toLong()
+            require(length >= 0 && payloadEnd <= projectBytes.size) { "حجم جزء المشروع غير صالح." }
+            val end = payloadEnd.toInt()
+            if (tag == "TLIN") {
+                require(!timelineSeen) { "أكثر من جزء TLIN غير مدعوم." }
+                timelineSeen = true
+                val timeline = projectBytes.copyOfRange(payloadStart, end)
+                val fields = parse(timeline)
+                val audioFields = fields.filter { field ->
+                    field.number == 2 && field.wire == 2 &&
+                        parse(timeline.copyOfRange(field.payloadStart, field.payloadEnd))
+                            .firstOrNull { it.number == 3 && it.wire == 0 }?.value == 3L
+                }
+                require(audioFields.size == 1) {
+                    "يلزم وجود مسار صوت واحد محفوظ مسبقاً داخل القالب. لم تتم إضافة صوت لأن صيغة إنشاء طبقة جديدة غير مؤكدة."
+                }
+                val audioField = audioFields.single()
+                val layer = timeline.copyOfRange(audioField.payloadStart, audioField.payloadEnd)
+                val layerFields = parse(layer)
+                val metadataFields = layerFields.filter { it.number == 6 && it.wire == 2 }
+                require(metadataFields.size == 1) { "بيانات طبقة الصوت غير فريدة." }
+                val metadataField = metadataFields.single()
+                val metadata = layer.copyOfRange(metadataField.payloadStart, metadataField.payloadEnd)
+                val metaFields = parse(metadata)
+                fun requiredValue(number: Int): Long {
+                    val found = metaFields.filter { it.number == number && it.wire == 0 }
+                    require(found.size == 1) { "حقل صوتي مطلوب غير فريد أو مفقود: $number" }
+                    return found.single().value ?: error("قيمة حقل صوتي غير صالحة.")
+                }
+                requiredValue(101); requiredValue(102); requiredValue(106)
+                val uriFields = metaFields.filter { it.number == 112 && it.wire == 2 }
+                require(uriFields.size == 1) { "مسار ملف الصوت غير فريد أو مفقود." }
+                val uri = String(metadata.copyOfRange(uriFields.single().payloadStart, uriFields.single().payloadEnd), Charsets.UTF_8)
+                val prefix = "kmm://path-rel/contents%2F"
+                require(uri.startsWith(prefix)) { "مسار ملف الصوت غير مدعوم." }
+                val encodedName = uri.removePrefix(prefix)
+                val assetName = java.net.URLDecoder.decode(encodedName.replace("+", "%2B"), "UTF-8")
+                require(assetName.isNotBlank() && !assetName.contains('/') && !assetName.contains('\\') &&
+                    assetName != "." && assetName != "..") { "اسم ملف الصوت غير آمن." }
+
+                val changedMetadata = rewrite(metadata, mapOf(
+                    101 to timelineStartMs,
+                    102 to timelineEndMs,
+                    106 to sourceDurationMs
+                ))
+                val changedLayer = replaceLengthField(layer, metadataField, changedMetadata)
+                val changedTimeline = replaceLengthField(timeline, audioField, changedLayer)
+                writeChunk(output, tag, changedTimeline)
+                result = Result(output.toByteArray(), "contents/$assetName", timelineStartMs, timelineEndMs, sourceDurationMs)
+            } else {
+                output.write(projectBytes, position, end - position)
+            }
+            position = end
+        }
+        require(timelineSeen && result != null) { "لم يتم العثور على جزء TLIN أو مسار صوت." }
+        return result!!
+    }
+
+    private fun rewrite(data: ByteArray, replacements: Map<Int, Long>): ByteArray {
+        val fields = parse(data)
+        val out = ByteArrayOutputStream(data.size + 32)
+        fields.forEach { field ->
+            val value = replacements[field.number]
+            if (value != null && field.wire == 0) {
+                writeVarint(out, ((field.number shl 3) or 0).toLong())
+                writeVarint(out, value)
+            } else out.write(data, field.start, field.end - field.start)
+        }
+        require(replacements.keys.all { key -> fields.count { it.number == key && it.wire == 0 } == 1 }) {
+            "تعذر تحديث حقول توقيت الصوت بأمان."
+        }
+        return out.toByteArray()
+    }
+
+    private fun replaceLengthField(data: ByteArray, field: Field, payload: ByteArray): ByteArray {
+        require(field.wire == 2)
+        val out = ByteArrayOutputStream(data.size + payload.size)
+        out.write(data, 0, field.start)
+        writeVarint(out, ((field.number shl 3) or 2).toLong())
+        writeVarint(out, payload.size.toLong())
+        out.write(payload)
+        out.write(data, field.end, data.size - field.end)
+        return out.toByteArray()
+    }
+
+    private fun parse(data: ByteArray): List<Field> {
+        val fields = mutableListOf<Field>()
+        var p = 0
+        while (p < data.size) {
+            val start = p
+            val key = readVarint(data, p); p = key.second
+            val numberLong = key.first ushr 3
+            val wire = (key.first and 7L).toInt()
+            require(numberLong in 1L..536870911L) { "رقم حقل protobuf غير صالح." }
+            val number = numberLong.toInt()
+            var payloadStart = -1; var payloadEnd = -1; var value: Long? = null
+            when (wire) {
+                0 -> { val v = readVarint(data, p); value = v.first; p = v.second }
+                1 -> { require(p.toLong() + 8 <= data.size); p += 8 }
+                2 -> {
+                    val size = readVarint(data, p); p = size.second
+                    require(size.first <= Int.MAX_VALUE && p.toLong() + size.first <= data.size)
+                    payloadStart = p; payloadEnd = p + size.first.toInt(); p = payloadEnd
+                }
+                5 -> { require(p.toLong() + 4 <= data.size); p += 4 }
+                else -> error("نوع protobuf غير مدعوم: $wire")
+            }
+            fields += Field(number, wire, start, p, payloadStart, payloadEnd, value)
+        }
+        return fields
+    }
+
+    private fun readVarint(data: ByteArray, initial: Int): Pair<Long, Int> {
+        var p = initial; var result = 0L; var shift = 0
+        while (p < data.size && shift < 64) {
+            val b = data[p++].toInt() and 0xFF
+            if (shift == 63) require(b and 0xFE == 0) { "protobuf varint يتجاوز 64 بت." }
+            result = result or ((b and 0x7F).toLong() shl shift)
+            if (b and 0x80 == 0) return result to p
+            shift += 7
+        }
+        error("protobuf varint غير مكتمل.")
+    }
+
+    private fun writeVarint(out: ByteArrayOutputStream, raw: Long) {
+        var value = raw
+        while (value ushr 7 != 0L) {
+            out.write(((value.toInt() and 0x7F) or 0x80))
+            value = value ushr 7
+        }
+        out.write(value.toInt())
+    }
+
+    private fun writeChunk(out: ByteArrayOutputStream, tag: String, payload: ByteArray) {
+        out.write(tag.toByteArray(Charsets.US_ASCII))
+        writeInt(out, payload.size)
+        out.write(payload)
+    }
+
+    private fun writeInt(out: ByteArrayOutputStream, value: Int) {
+        out.write((value ushr 24) and 0xFF); out.write((value ushr 16) and 0xFF)
+        out.write((value ushr 8) and 0xFF); out.write(value and 0xFF)
+    }
+
+    private fun readInt(data: ByteArray, offset: Int): Int =
+        ((data[offset].toInt() and 0xFF) shl 24) or
+            ((data[offset + 1].toInt() and 0xFF) shl 16) or
+            ((data[offset + 2].toInt() and 0xFF) shl 8) or
+            (data[offset + 3].toInt() and 0xFF)
+}
