@@ -1064,7 +1064,7 @@ object ProjectEngine {
                         out.setLevel(Deflater.BEST_SPEED)
                         val entries = zip.entries().asSequence().toList()
                         fun estimatedSize(entry: java.util.zip.ZipEntry): Long {
-                            if (removeOldAudio && (cleanedProject?.removedAudioAssets?.contains(entry.name) == true)) return 0L
+                            if (removeOldAudio && (cleanedProject != null && KineMasterAudioCleaner.isRemovedAudioAsset(entry.name, cleanedProject.removedAudioAssets))) return 0L
                             map[entry.name]?.let { uri ->
                                 val measured = try {
                                     resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
@@ -1094,7 +1094,7 @@ object ProjectEngine {
                         }
 
                         for (entry in entries) {
-                            if (removeOldAudio && (cleanedProject?.removedAudioAssets?.contains(entry.name) == true)) continue
+                            if (removeOldAudio && (cleanedProject != null && KineMasterAudioCleaner.isRemovedAudioAsset(entry.name, cleanedProject.removedAudioAssets))) continue
 
                             val replacementUri = map[entry.name]
                             val silentVideo = silentVideos[entry.name]
