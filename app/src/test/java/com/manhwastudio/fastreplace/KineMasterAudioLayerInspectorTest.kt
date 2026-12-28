@@ -60,6 +60,17 @@ class KineMasterAudioLayerInspectorTest {
     }
 
     @Test
+    fun rejectsAudioAssetPathTraversal() {
+        // Replace the eight-byte asset name with "..%2Fxxx" (../xxx after URI decoding).
+        val unsafeHex = audioLayerHex.replace("313030312e6d7033", "2e2e253246787878")
+        val layer = unsafeHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val failure = runCatching {
+            KineMasterAudioLayerInspector.inspect(projectWithTimelineLayer(layer))
+        }.exceptionOrNull()
+        assertTrue("Audio asset paths must not escape the contents directory", failure != null)
+    }
+
+    @Test
     fun reportsExactlyOneAudioLayerForReferenceProject() {
         val layer = audioLayerHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         val project = projectWithTimelineLayer(layer)
