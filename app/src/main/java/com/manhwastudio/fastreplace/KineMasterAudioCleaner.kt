@@ -75,13 +75,15 @@ internal object KineMasterAudioCleaner {
                         if (type == 3L) {
                             removedCount++
                             val layerText = String(layer, Charsets.ISO_8859_1)
-                            val matches = Regex("kmm://path-rel/contents%2F([A-Za-z0-9%._() \\-]+)")
+                            val matches = Regex("kmm://path-rel/contents%2F([^\\u0000\\r\\n\\\" ]+)")
                                 .findAll(layerText)
                             for (match in matches) {
                                 try {
-                                    removedAssets.add(
-                                        "contents/" + URLDecoder.decode(match.groupValues[1], "UTF-8")
+                                    val decoded = URLDecoder.decode(
+                                        match.groupValues[1].replace("+", "%2B"), "UTF-8"
                                     )
+                                    require(decoded.isNotBlank() && !decoded.contains('/') && !decoded.contains('\\\\'))
+                                    removedAssets.add("contents/" + decoded)
                                 } catch (_: Exception) {
                                     // Keep going; the timeline layer itself is still removed.
                                 }
@@ -219,9 +221,10 @@ internal object KineMasterAudioCleaner {
             val start = position
             val key = readVarint(data, position)
             position = key.second
-            val fieldNumber = (key.first ushr 3).toInt()
+            val rawFieldNumber = key.first ushr 3
             val wireType = (key.first and 7L).toInt()
-            require(fieldNumber > 0) { "رقم حقل protobuf غير صالح" }
+            require(rawFieldNumber in 1L..536870911L) { "رقم حقل protobuf غير صالح" }
+            val fieldNumber = rawFieldNumber.toInt()
 
             var value: Long? = null
             when (wireType) {
@@ -230,14 +233,24 @@ internal object KineMasterAudioCleaner {
                     value = decoded.first
                     position = decoded.second
                 }
-                1 -> position += 8
+                1 -> {
+                    require(position.toLong() + 8L <= data.size) { "بيانات protobuf مبتورة" }
+                    position += 8
+                }
                 2 -> {
                     val decodedLength = readVarint(data, position)
                     position = decodedLength.second
                     require(decodedLength.first <= Int.MAX_VALUE.toLong()) { "حقل protobuf كبير جداً" }
-                    position += decodedLength.first.toInt()
+                    val fieldLength = decodedLength.first.toInt()
+                    require(fieldLength >= 0 && position.toLong() + fieldLength <= data.size) {
+                        "بيانات protobuf مبتورة"
+                    }
+                    position += fieldLength
                 }
-                5 -> position += 4
+                5 -> {
+                    require(position.toLong() + 4L <= data.size) { "بيانات protobuf مبتورة" }
+                    position += 4
+                }
                 else -> throw IllegalArgumentException("نوع protobuf غير مدعوم: " + wireType)
             }
             require(position <= data.size) { "بيانات protobuf مبتورة" }
@@ -259,6 +272,9 @@ internal object KineMasterAudioCleaner {
         while (position < data.size && shift < 64) {
             val byte = data[position].toInt() and 0xFF
             position++
+            if (shift == 63) {
+                require(byte and 0xFE == 0) { "قيمة protobuf varint تتجاوز 64 بت" }
+            }
             result = result or ((byte and 0x7F).toLong() shl shift)
             if ((byte and 0x80) == 0) return result to position
             shift += 7
