@@ -42,6 +42,23 @@ class KineMasterAudioLayerInspectorTest {
         assertEquals(2272L, audio.sourceDurationMs)
     }
 
+    // Exact audio layer bytes from the second user-provided KineMaster project.
+    // This clip starts 655 ms after the timeline origin.
+    private val delayedAudioLayerHex =
+        "08f896a8a0ead487e5bb0110a69af5a799adaeb8191803328401a8068f05b006e016c806e907d006e011d80600e0060ff806648207226b6d6d3a2f2f706174682d72656c2f636f6e74656e7473253246313030312e6d7033920707312e2e2e6d7033980700a00700a80700d00700da0704008ae001e207026464f00700f80700800800900800980800a00800a80800c20800ca0800d20800e00864e80800"
+
+    @Test
+    fun readsAudioLayerWithNonZeroTimelineStartFromSecondReferenceProject() {
+        val layer = delayedAudioLayerHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val audio = KineMasterAudioLayerInspector.inspect(projectWithTimelineLayer(layer)).single()
+
+        assertEquals("contents/1001.mp3", audio.assetEntry)
+        assertEquals(655L, audio.timelineStartMs)
+        assertEquals(2912L, audio.timelineEndMs)
+        assertEquals(2257L, audio.timelineDurationMs)
+        assertEquals(2272L, audio.sourceDurationMs)
+    }
+
     @Test
     fun reportsExactlyOneAudioLayerForReferenceProject() {
         val layer = audioLayerHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
