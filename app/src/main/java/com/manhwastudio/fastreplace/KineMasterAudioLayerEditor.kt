@@ -14,7 +14,8 @@ internal object KineMasterAudioLayerEditor {
         val assetEntry: String,
         val timelineStartMs: Long,
         val timelineEndMs: Long,
-        val sourceDurationMs: Long
+        val sourceDurationMs: Long,
+        val removedAudioLayers: Int
     )
 
     private data class Field(
@@ -154,7 +155,10 @@ internal object KineMasterAudioLayerEditor {
                 }
                 val changedTimeline = changedTimelineOut.toByteArray()
                 writeChunk(output, tag, changedTimeline)
-                result = Result(ByteArray(0), "contents/$assetName", timelineStartMs, timelineEndMs, sourceDurationMs)
+                result = Result(
+                    ByteArray(0), "contents/$assetName", timelineStartMs, timelineEndMs,
+                    sourceDurationMs, audioFields.size - 1
+                )
             } else {
                 output.write(projectBytes, position, end - position)
             }
