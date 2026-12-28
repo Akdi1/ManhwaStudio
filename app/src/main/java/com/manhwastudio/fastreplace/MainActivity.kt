@@ -437,6 +437,7 @@ fun FastReplaceApp(
 
                     selectionOrder = loaded
                     images = loaded
+                    semanticCues = null
                     sortMode = "ترتيب الاختيار"
                     status =
                         "تم اختيار ${loaded.size} صورة. راجع ترتيبها قبل إنشاء المشروع."
@@ -460,6 +461,7 @@ fun FastReplaceApp(
                 require(duration > 0L) { "تعذر قراءة مدة التسجيل." }
                 narrationUri = uri
                 narrationDurationMs = duration
+                semanticCues = null
                 narrationName = uri.lastPathSegment?.substringAfterLast('/') ?: "narration"
                 status = "تم اختيار التسجيل الجديد: $narrationName — ${formatTime(duration)}. سيبدأ عند أول صورة مستبدلة."
             } catch (e: Exception) {
