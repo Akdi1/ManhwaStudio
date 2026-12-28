@@ -90,6 +90,27 @@ class KineMasterAudioLayerEditorTest {
         assertTrue("Multiple audio layers must be rejected", failure != null)
     }
 
+
+    @Test
+    fun rejectsTemplateWithThreeAudioLayersRatherThanReplacingOnlyOne() {
+        val layer = audioLayerHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val timeline = ByteArrayOutputStream().apply {
+            repeat(3) {
+                write(byteArrayOf(0x12))
+                write(encodeVarint(layer.size.toLong()))
+                write(layer)
+            }
+        }.toByteArray()
+        val project = projectWithTimelineBytes(timeline)
+
+        val failure = runCatching {
+            KineMasterAudioLayerEditor.retimeExistingAudio(project, 0L, 30_000L)
+        }.exceptionOrNull()
+
+        assertTrue("A three-track template must be rejected until safe replacement is implemented", failure != null)
+        assertEquals(3, KineMasterAudioLayerInspector.inspect(project).size)
+    }
+
     private fun encodeVarint(value: Long): ByteArray {
         var remaining = value
         val out = ByteArrayOutputStream()
