@@ -33,6 +33,34 @@ class KineMasterAudioLayerInspectorTest {
         assertEquals(1, KineMasterAudioLayerInspector.inspect(project).size)
     }
 
+    @Test
+    fun rejectsTruncatedLayerProtobuf() {
+        val project = projectWithTimelineLayer(byteArrayOf(0x80.toByte()))
+        val failure = runCatching { KineMasterAudioLayerInspector.inspect(project) }.exceptionOrNull()
+        assertTrue("Truncated protobuf must fail closed", failure != null)
+    }
+
+    @Test
+    fun rejectsVarintThatExceeds64Bits() {
+        // TLIN layer field 2 contains a field-1 key followed by an invalid 10-byte varint.
+        val malformedLayer = byteArrayOf(
+            0x08,
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x02
+        )
+        val project = projectWithTimelineLayer(malformedLayer)
+        val failure = runCatching { KineMasterAudioLayerInspector.inspect(project) }.exceptionOrNull()
+        assertTrue("Overflowing protobuf varint must fail closed", failure != null)
+    }
+
+    @Test
+    fun returnsEmptyWhenTimelineHasNoAudioLayer() {
+        // Field 3 is the observed layer-type field; 7 represents an image layer.
+        val imageLayer = byteArrayOf(0x18, 0x07)
+        val project = projectWithTimelineLayer(imageLayer)
+        assertTrue(KineMasterAudioLayerInspector.inspect(project).isEmpty())
+    }
+
     private fun encodeVarint(value: Long): ByteArray {
         var remaining = value
         val bytes = java.io.ByteArrayOutputStream()
