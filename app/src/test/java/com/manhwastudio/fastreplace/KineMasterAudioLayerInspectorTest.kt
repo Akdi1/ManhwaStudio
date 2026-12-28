@@ -100,6 +100,26 @@ class KineMasterAudioLayerInspectorTest {
     }
 
     @Test
+    fun timelineInventoryRejectsTruncatedFixedWidthProtobufField() {
+        // Field 1, wire type 1 requires eight payload bytes; only one is present.
+        val malformedLayer = byteArrayOf(0x09, 0x01)
+        val failure = runCatching {
+            KineMasterTimelineInspector.inspect(projectWithTimelineLayer(malformedLayer))
+        }.exceptionOrNull()
+        assertTrue("Timeline inventory must reject truncated fixed-width fields", failure != null)
+    }
+
+    @Test
+    fun timelineInventoryRejectsTruncatedLengthDelimitedProtobufField() {
+        // Field 2, wire type 2 claims 127 bytes but contains none.
+        val malformedLayer = byteArrayOf(0x12, 0x7F)
+        val failure = runCatching {
+            KineMasterTimelineInspector.inspect(projectWithTimelineLayer(malformedLayer))
+        }.exceptionOrNull()
+        assertTrue("Timeline inventory must reject truncated length-delimited fields", failure != null)
+    }
+
+    @Test
     fun returnsEmptyWhenTimelineHasNoAudioLayer() {
         // Field 3 is the observed layer-type field; 7 represents an image layer.
         val imageLayer = byteArrayOf(0x18, 0x07)
