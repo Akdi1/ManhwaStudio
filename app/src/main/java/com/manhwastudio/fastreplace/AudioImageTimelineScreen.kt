@@ -458,7 +458,7 @@ fun AudioImageTimelineScreen(
                         onClick = {
                             try {
                                 val reviewed = TimelineValidator.validate(analysis!!.cues, images.size, durationMs)
-                                onApply(TimelineHandoff(audioUri!!.toString(), durationMs, reviewed))
+                                onApply(TimelineHandoff(audioUri!!.toString(), durationMs, images.map { it.uri.toString() }, reviewed))
                             } catch (e: Exception) {
                                 status = "تعذر تمرير التوقيتات إلى الاستبدال: ${e.message}"
                             }
