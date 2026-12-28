@@ -26,6 +26,33 @@ internal object KineMasterAudioLayerEditor {
         val value: Long? = null
     )
 
+    /**
+     * The saved KineMaster asset URI includes a filename extension. Replacing its bytes
+     * with a different container/codec while keeping that extension can make the project
+     * unreadable, so reject mismatches instead of silently exporting a risky archive.
+     */
+    fun requireCompatibleAudioFormat(assetEntry: String, mimeType: String?, sourceName: String?) {
+        val assetExtension = assetEntry.substringAfterLast('.', "").lowercase()
+        val sourceExtension = sourceName.orEmpty().substringAfterLast('.', "").lowercase()
+        val mime = mimeType.orEmpty().substringBefore(';').trim().lowercase()
+        val compatibleMimes = when (assetExtension) {
+            "mp3" -> setOf("audio/mpeg", "audio/mp3")
+            "m4a", "mp4" -> setOf("audio/mp4", "audio/m4a", "audio/x-m4a")
+            "wav" -> setOf("audio/wav", "audio/x-wav", "audio/wave")
+            "aac" -> setOf("audio/aac", "audio/x-aac")
+            "ogg", "oga" -> setOf("audio/ogg", "application/ogg")
+            "flac" -> setOf("audio/flac", "audio/x-flac")
+            "amr" -> setOf("audio/amr", "audio/3gpp")
+            else -> emptySet()
+        }
+        require(compatibleMimes.isNotEmpty()) {
+            "امتداد ملف الصوت داخل القالب غير مدعوم: .$assetExtension"
+        }
+        require(mime in compatibleMimes || (mime.isBlank() && sourceExtension == assetExtension)) {
+            "صيغة التسجيل الجديد لا تطابق صيغة مسار الصوت المحفوظ داخل القالب (.$assetExtension). اختر تسجيلاً بنفس الصيغة لتجنب تلف المشروع."
+        }
+    }
+
     fun retimeExistingAudio(
         projectBytes: ByteArray,
         timelineStartMs: Long,
