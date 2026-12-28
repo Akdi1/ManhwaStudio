@@ -142,9 +142,11 @@ internal object KineMasterAudioLayerEditor {
                 val changedTimelineOut = ByteArrayOutputStream(timeline.size)
                 fields.forEach { field ->
                     when {
-                        field == audioField -> changedTimelineOut.write(
-                            replaceLengthField(timeline, field, changedLayer)
-                        )
+                        field == audioField -> {
+                            writeVarint(changedTimelineOut, ((field.number shl 3) or 2).toLong())
+                            writeVarint(changedTimelineOut, changedLayer.size.toLong())
+                            changedTimelineOut.write(changedLayer)
+                        }
                         field in audioFields -> Unit
                         else -> changedTimelineOut.write(timeline, field.start, field.end - field.start)
                     }
