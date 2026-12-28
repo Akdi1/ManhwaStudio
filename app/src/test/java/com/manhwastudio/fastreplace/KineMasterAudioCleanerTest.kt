@@ -53,6 +53,18 @@ class KineMasterAudioCleanerTest {
     }
 
     @Test
+    fun neverReportsTraversalAudioAssetForDeletion() {
+        val unsafeUri = "kmm://path-rel/contents%2F..%2Foutside.mp3"
+        val original = project(layer(3, unsafeUri))
+
+        val cleaned = KineMasterAudioCleaner.cleanProject(original)
+
+        assertEquals(1, cleaned.removedAudioLayers)
+        assertTrue("Traversal paths must never be treated as archive entries", cleaned.removedAudioAssets.isEmpty())
+        assertEquals(0, KineMasterTimelineInspector.inspect(cleaned.projectBytes).audioLayers)
+    }
+
+    @Test
     fun rejectsTruncatedProtobufLayerWithoutProducingProject() {
         val malformed = project(byteArrayOf(0x80.toByte()))
         val failure = runCatching { KineMasterAudioCleaner.cleanProject(malformed) }.exceptionOrNull()
