@@ -30,6 +30,21 @@ class KineMasterAudioCleanerTest {
     }
 
     @Test
+    fun decodesPlusInAudioAssetNameWithoutConsumingFollowingFields() {
+        val metadata = message(
+            lengthField(112, "kmm://path-rel/contents%2Fvoice+take.mp3".toByteArray(Charsets.UTF_8)),
+            lengthField(114, "voice take.mp3".toByteArray(Charsets.UTF_8)),
+            varintField(140, 100L)
+        )
+        val audioLayer = message(
+            varintField(3, 3L),
+            lengthField(6, metadata)
+        )
+        val cleaned = KineMasterAudioCleaner.cleanProject(project(audioLayer))
+        assertTrue(cleaned.removedAudioAssets.contains("contents/voice+take.mp3"))
+    }
+
+    @Test
     fun removesOnlyAudioAssetsExplicitlyReferencedByDeletedLayers() {
         val removedByTimeline = setOf("contents/old-narration.mp3")
         assertTrue(KineMasterAudioCleaner.isRemovedAudioAsset("contents/old-narration.mp3", removedByTimeline))
