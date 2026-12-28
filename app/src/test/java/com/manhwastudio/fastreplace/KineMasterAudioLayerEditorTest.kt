@@ -116,6 +116,27 @@ class KineMasterAudioLayerEditorTest {
         assertEquals(32_000L, audioLayers.single().timelineEndMs)
     }
 
+    @Test
+    fun removesExtraAudioLayersButPreservesNonAudioTimelineFields() {
+        val layer = audioLayerHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        // Unknown/non-audio TLIN fields must survive byte-for-byte when audio layers collapse.
+        val preservedFields = byteArrayOf(0x08, 0x07, 0x52, 0x04, 0x6B, 0x65, 0x65, 0x70)
+        val timeline = preservedFields + byteArrayOf(0x12) +
+            encodeVarint(layer.size.toLong()) + layer +
+            byteArrayOf(0x12) + encodeVarint(layer.size.toLong()) + layer
+
+        val edited = KineMasterAudioLayerEditor.retimeExistingAudio(
+            projectWithTimelineBytes(timeline), 750L, 12_000L
+        )
+        val editedBytes = edited.projectBytes
+
+        assertEquals(1, KineMasterAudioLayerInspector.inspect(editedBytes).size)
+        assertTrue(
+            "Non-audio TLIN fields should remain unchanged",
+            editedBytes.toList().windowed(preservedFields.size).any { it == preservedFields.toList() }
+        )
+    }
+
     private fun encodeVarint(value: Long): ByteArray {
         var remaining = value
         val out = ByteArrayOutputStream()
