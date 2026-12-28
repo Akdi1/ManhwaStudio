@@ -1204,7 +1204,7 @@ object ProjectEngine {
 
                 val projectBytesToWrite = retimedAudio?.projectBytes ?: cleanedProject?.projectBytes
                 val narrationAssetEntry = retimedAudio?.assetEntry
-                removedAudioLayers = cleanedProject?.removedAudioLayers ?: 0
+                removedAudioLayers = retimedAudio?.removedAudioLayers ?: cleanedProject?.removedAudioLayers ?: 0
                 val silentVideos = mutableMapOf<String, File>()
                 if (removeOldAudio) {
                     zip.entries().asSequence()
