@@ -444,15 +444,22 @@ fun FastReplaceApp(
 
                 scope.launch {
                     try {
-                        val targetRefs = refs.drop(startImage - 1).take(
-                            minOf(images.size, (refs.size - startImage + 1).coerceAtLeast(0))
-                        )
-
-                        val useImages = images.take(targetRefs.size)
-
-                        if (useImages.isEmpty()) {
-                            error("اختر صوراً جديدة أولاً")
+                        require(startImage in 1..refs.size) {
+                            "رقم صورة البداية خارج نطاق صور القالب."
                         }
+                        val targetRefs = refs.drop(startImage - 1)
+                        require(images.isNotEmpty()) {
+                            "اختر الصور الجديدة أولاً."
+                        }
+                        require(images.size == targetRefs.size) {
+                            "عدد الصور الجديدة (" + images.size +
+                                ") لا يطابق عدد صور القالب المتبقية ابتداءً من الصورة " +
+                                startImage + " (" + targetRefs.size +
+                                "). لن ننشئ مشروعاً يترك صوراً قديمة من القالب."
+                        }
+
+                        // Keep every selected image in its reviewed order; never truncate silently.
+                        val useImages = images
 
                         val removedAudioLayers = withContext(Dispatchers.IO) {
                             ProjectEngine.replace(
