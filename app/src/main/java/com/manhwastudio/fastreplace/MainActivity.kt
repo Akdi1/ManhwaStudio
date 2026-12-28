@@ -992,12 +992,15 @@ fun FastReplaceApp(
                         Text("تصدير المشروع")
                     }
 
-                    if (images.size > refs.size) {
-                        Text(
-                            "تنبيه: سيتم تجاهل ${images.size - refs.size} صورة زائدة.",
-                            color = Color(0xFF9A5B18),
-                            fontSize = 12.sp
-                        )
+                    if (refs.isNotEmpty()) {
+                        val expectedImages = (refs.size - startImage + 1).coerceAtLeast(0)
+                        if (images.size != expectedImages) {
+                            Text(
+                                "عدد الصور غير مطابق: اخترت ${images.size} صورة، بينما يلزم ${expectedImages} صورة ابتداءً من صورة القالب رقم ${startImage}. لن يتم تجاهل أي صورة؛ سيُمنع التصدير حتى يتطابق العدد.",
+                                color = Color(0xFF9A5B18),
+                                fontSize = 12.sp
+                            )
+                        }
                     }
                 }
 
