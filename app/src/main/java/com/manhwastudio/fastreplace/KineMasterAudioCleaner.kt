@@ -54,8 +54,11 @@ internal object KineMasterAudioCleaner {
             val tag = String(projectBytes, position, 4, Charsets.US_ASCII)
             val length = readBigEndianInt(projectBytes, position + 4)
             val payloadStart = position + 8
-            val payloadEnd = payloadStart + length
-            require(length >= 0 && payloadEnd <= projectBytes.size) { "حجم جزء المشروع غير صالح" }
+            val payloadEndLong = payloadStart.toLong() + length.toLong()
+            require(length >= 0 && payloadEndLong <= projectBytes.size.toLong()) {
+                "حجم جزء المشروع غير صالح"
+            }
+            val payloadEnd = payloadEndLong.toInt()
 
             if (tag == "TLIN") {
                 require(!timelineFound) { "يحتوي المشروع على أكثر من مسار زمني غير مدعوم" }
