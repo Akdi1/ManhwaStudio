@@ -77,18 +77,39 @@ internal object KineMasterAudioCleaner {
 
                         if (type == 3L) {
                             removedCount++
-                            val layerText = String(layer, Charsets.ISO_8859_1)
-                            val matches = Regex("kmm://path-rel/contents%2F([^\\u0000\\r\\n\\\" ]+)")
-                                .findAll(layerText)
-                            for (match in matches) {
-                                try {
-                                    val decoded = URLDecoder.decode(
-                                        match.groupValues[1].replace("+", "%2B"), "UTF-8"
-                                    )
-                                    require(decoded.isNotBlank() && !decoded.contains('/') && !decoded.contains('\\\\'))
-                                    removedAssets.add("contents/" + decoded)
-                                } catch (_: Exception) {
-                                    // Keep going; the timeline layer itself is still removed.
+                            // Read the URI from its length-delimited protobuf field.
+                            // Scanning raw binary bytes can accidentally absorb following fields.
+                            val metadata = layerFields.firstOrNull {
+                                it.number == 6 && it.wireType == 2
+                            }?.let { metadataField ->
+                                layer.copyOfRange(metadataField.payloadStart(layer), metadataField.end)
+                            }
+                            if (metadata != null) {
+                                val metadataFields = parseFields(metadata)
+                                metadataFields.filter {
+                                    it.number == 112 && it.wireType == 2
+                                }.forEach { uriField ->
+                                    try {
+                                        val encodedUri = String(
+                                            metadata.copyOfRange(uriField.payloadStart(metadata), uriField.end),
+                                            Charsets.UTF_8
+                                        )
+                                        val prefix = "kmm://path-rel/contents%2F"
+                                        if (encodedUri.startsWith(prefix)) {
+                                            val decoded = URLDecoder.decode(
+                                                encodedUri.removePrefix(prefix).replace("+", "%2B"), "UTF-8"
+                                            )
+                                            require(
+                                                decoded.isNotBlank() &&
+                                                    !decoded.contains('/') &&
+                                                    !decoded.contains('\\\\') &&
+                                                    decoded != "." && decoded != ".."
+                                            )
+                                            removedAssets.add("contents/" + decoded)
+                                        }
+                                    } catch (_: Exception) {
+                                        // Keep going; the timeline layer itself is still removed.
+                                    }
                                 }
                             }
                             continue
