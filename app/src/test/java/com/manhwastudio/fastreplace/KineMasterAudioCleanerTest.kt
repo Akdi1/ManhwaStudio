@@ -56,6 +56,25 @@ class KineMasterAudioCleanerTest {
         assertEquals(1, inventory.otherLayers)
     }
 
+
+    @Test
+    fun keepsProjectWithoutAudioLayersUnchanged() {
+        val original = project(
+            layer(7, "kmm://path-rel/contents%2Fpanel.jpg"),
+            layer(4, null)
+        )
+
+        val cleaned = KineMasterAudioCleaner.cleanProject(original)
+        val inventory = KineMasterTimelineInspector.inspect(cleaned.projectBytes)
+
+        assertEquals(0, cleaned.removedAudioLayers)
+        assertTrue(cleaned.removedAudioAssets.isEmpty())
+        assertTrue(original.contentEquals(cleaned.projectBytes))
+        assertEquals(0, inventory.audioLayers)
+        assertEquals(1, inventory.imageLayers)
+        assertEquals(1, inventory.otherLayers)
+    }
+
     @Test
     fun decodesPlusInAudioAssetNameWithoutConsumingFollowingFields() {
         val metadata = message(
