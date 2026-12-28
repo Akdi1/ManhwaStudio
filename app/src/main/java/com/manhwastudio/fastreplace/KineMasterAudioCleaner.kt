@@ -101,7 +101,7 @@ internal object KineMasterAudioCleaner {
                                             )
                                             require(
                                                 decoded.isNotBlank() &&
-                                                    !decoded.contains('/') &&
+                                                    !decoded.contains(92.toChar()) &&
                                                     !decoded.contains('\\') &&
                                                     decoded != "." && decoded != ".."
                                             )
