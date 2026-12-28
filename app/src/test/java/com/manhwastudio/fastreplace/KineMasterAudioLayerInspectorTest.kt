@@ -138,6 +138,30 @@ class KineMasterAudioLayerInspectorTest {
         assertTrue(KineMasterAudioLayerInspector.inspect(project).isEmpty())
     }
 
+    @Test
+    fun readsThreeAudioLayersFromUserSuppliedKineMasterReferenceProject() {
+        // Audio-layer protobuf records extracted from the user's three-audio-track
+        // reference project. Media files themselves are deliberately not committed.
+        val layerHexes = listOf(
+            "08d1dec1e4ac98d2b89101109094d9cb998ee3e70f1803328401a806fe02b0068d31c806e907d0068f2ed80600e00600f806648207226b6d6d3a2f2f706174682d72656c2f636f6e74656e7473253246313030312e6d7033920707312e2e2e6d7033980700a00700a80700d00700da0704008ae001e207026464f00700f80700800800900800980800a00800a80800c20800ca0800d20800e00864e80800",
+            "089cf8e1e6f7eee2b8a30110e28691ed9ec1b3cc5b1803328201a806b107b0068331c806ea07d006eb29d80600e00619f806648207226b6d6d3a2f2f706174682d72656c2f636f6e74656e7473253246313030322e6d703392070631302e6d7033980700a00700a80700d00700da070300ed52e207026464f00700f80700800800900800980800a00800a80800c20800ca0800d20800e00864e80800",
+            "08f09ad2d385b985f1b001109098c9d7ccf0b2ec3a1803328401a8068e14b006fa30c806eb07d006fd1cd80600e00611f806648207226b6d6d3a2f2f706174682d72656c2f636f6e74656e7473253246313030332e6d70339207073131392e6d7033980700a00700a80700d00700da070400a79101e207026464f00700f80700800800900800980800a00800a80800c20800ca0800d20800e00864e80800"
+        );
+        val layers = layerHexes.map { hex ->
+            hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        }
+        val audio = KineMasterAudioLayerInspector.inspect(projectWithTimelineLayers(layers))
+
+        assertEquals(3, audio.size)
+        assertEquals(
+            listOf("contents/1001.mp3", "contents/1002.mp3", "contents/1003.mp3"),
+            audio.map { it.assetEntry }
+        )
+        assertEquals(listOf(382L, 945L, 2574L), audio.map { it.timelineStartMs })
+        assertEquals(listOf(6285L, 6275L, 6266L), audio.map { it.timelineEndMs })
+        assertEquals(listOf(5903L, 5355L, 3709L), audio.map { it.sourceDurationMs })
+    }
+
     private fun encodeVarint(value: Long): ByteArray {
         var remaining = value
         val bytes = java.io.ByteArrayOutputStream()
@@ -147,6 +171,29 @@ class KineMasterAudioLayerInspectorTest {
         }
         bytes.write(remaining.toInt())
         return bytes.toByteArray()
+    }
+
+    private fun projectWithTimelineLayers(layers: List<ByteArray>): ByteArray {
+        val timeline = java.io.ByteArrayOutputStream()
+        for (layer in layers) {
+            timeline.write(0x12)
+            timeline.write(encodeVarint(layer.size.toLong()))
+            timeline.write(layer)
+        }
+        val payload = timeline.toByteArray()
+        val out = java.io.ByteArrayOutputStream()
+        out.write(byteArrayOf(0xF3.toByte(), 0x4B, 0x4D, 0xEA.toByte(), 0, 0, 0, 1))
+        out.write("TLIN".toByteArray(Charsets.US_ASCII))
+        out.write(byteArrayOf(
+            ((payload.size ushr 24) and 0xFF).toByte(),
+            ((payload.size ushr 16) and 0xFF).toByte(),
+            ((payload.size ushr 8) and 0xFF).toByte(),
+            (payload.size and 0xFF).toByte()
+        ))
+        out.write(payload)
+        out.write("FTRX".toByteArray(Charsets.US_ASCII))
+        out.write(byteArrayOf(0, 0, 0, 0))
+        return out.toByteArray()
     }
 
     private fun projectWithTimelineLayer(layer: ByteArray): ByteArray {
