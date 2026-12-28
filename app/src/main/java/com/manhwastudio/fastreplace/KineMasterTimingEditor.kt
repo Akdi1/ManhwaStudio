@@ -128,6 +128,7 @@ internal object KineMasterTimingEditor {
         onProgress: (Float) -> Unit
     ) {
         val temp = File.createTempFile("km_cues_source_", ".kine", context.cacheDir)
+        val exportTemp = File.createTempFile("km_cues_verified_", ".kine", context.cacheDir)
         try {
             resolver.openInputStream(source)?.buffered(256 * 1024)?.use { input ->
                 temp.outputStream().buffered(256 * 1024).use { output ->
@@ -153,7 +154,7 @@ internal object KineMasterTimingEditor {
                     if (entry.name == projectEntry.name) editedProject.size.toLong()
                     else entry.size.coerceAtLeast(0L)
                 }.coerceAtLeast(1L)
-                resolver.openOutputStream(destination, "w")?.use { raw ->
+                exportTemp.outputStream().buffered(256 * 1024).use { raw ->
                     ZipOutputStream(BufferedOutputStream(raw)).use { out ->
                         out.setLevel(Deflater.BEST_SPEED)
                         val buffer = ByteArray(256 * 1024)
@@ -191,12 +192,71 @@ internal object KineMasterTimingEditor {
                             }
                             out.closeEntry()
                         }
-                        onProgress(1f)
                     }
-                } ?: error("تعذر إنشاء نسخة المشروع.")
+                }
             }
+
+            // Verify the complete temporary archive before exposing any bytes at the destination.
+            ZipFile(exportTemp).use { verified ->
+                val projects = verified.entries().asSequence()
+                    .filter { it.name.endsWith(".kmproject", true) }.toList()
+                require(projects.size == 1) { "فشل التحقق: ملف المشروع الداخلي غير فريد." }
+                verified.entries().asSequence().forEach { entry ->
+                    verified.getInputStream(entry).use { input ->
+                        val buffer = ByteArray(128 * 1024)
+                        while (input.read(buffer) >= 0) { /* consume to verify ZIP CRC */ }
+                    }
+                }
+                val actual = inspect(
+                    verified.getInputStream(projects.single()).use { it.readBytes() }
+                )
+                require(startImageIndex in actual.indices && actual.size == inspect(
+                    ZipFile(temp).use { original ->
+                        val entry = original.entries().asSequence()
+                            .single { it.name.endsWith(".kmproject", true) }
+                        original.getInputStream(entry).use { it.readBytes() }
+                    }
+                ).size) { "فشل التحقق من عدد طبقات الصور بعد التصدير." }
+                val original = ZipFile(temp).use { originalZip ->
+                    val entry = originalZip.entries().asSequence()
+                        .single { it.name.endsWith(".kmproject", true) }
+                    inspect(originalZip.getInputStream(entry).use { it.readBytes() })
+                }
+                require(actual.size == original.size) { "تغير عدد طبقات الصور أثناء التصدير." }
+                cues.forEachIndexed { index, cue ->
+                    val layerIndex = startImageIndex + index
+                    val expectedStart = timelineStartMs + cue.startMs
+                    val expectedEnd = timelineStartMs + cue.endMs
+                    require(
+                        actual[layerIndex].startMs == expectedStart &&
+                            actual[layerIndex].endMs == expectedEnd
+                    ) { "فشل التحقق من توقيت الصورة ${index + 1} بعد التصدير." }
+                }
+                original.take(startImageIndex).forEachIndexed { index, before ->
+                    require(actual[index] == before) {
+                        "تغير توقيت المقدمة قبل أول صورة مستبدلة."
+                    }
+                }
+            }
+
+            val totalCopyBytes = exportTemp.length().coerceAtLeast(1L)
+            resolver.openOutputStream(destination, "w")?.use { output ->
+                exportTemp.inputStream().buffered(256 * 1024).use { input ->
+                    val buffer = ByteArray(256 * 1024)
+                    var copied = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        copied += count
+                        onProgress((copied.toDouble() / totalCopyBytes).toFloat().coerceIn(0f, 0.99f))
+                    }
+                }
+            } ?: error("تعذر حفظ نسخة المشروع.")
+            onProgress(1f)
         } finally {
             temp.delete()
+            exportTemp.delete()
         }
     }
 
