@@ -27,14 +27,25 @@ class KineMasterAudioLayerInspectorTest {
     }
 
     @Test
-    fun ignoresNonAudioTimelineLayers() {
+    fun reportsExactlyOneAudioLayerForReferenceProject() {
         val layer = audioLayerHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         val project = projectWithTimelineLayer(layer)
-        assertTrue(KineMasterAudioLayerInspector.inspect(project).isNotEmpty())
+        assertEquals(1, KineMasterAudioLayerInspector.inspect(project).size)
+    }
+
+    private fun encodeVarint(value: Long): ByteArray {
+        var remaining = value
+        val bytes = java.io.ByteArrayOutputStream()
+        while (remaining ushr 7 != 0L) {
+            bytes.write(((remaining.toInt() and 0x7F) or 0x80))
+            remaining = remaining ushr 7
+        }
+        bytes.write(remaining.toInt())
+        return bytes.toByteArray()
     }
 
     private fun projectWithTimelineLayer(layer: ByteArray): ByteArray {
-        val timeline = byteArrayOf(0x12, layer.size.toByte()) + layer
+        val timeline = byteArrayOf(0x12) + encodeVarint(layer.size.toLong()) + layer
         val out = java.io.ByteArrayOutputStream()
         out.write(byteArrayOf(0xF3.toByte(), 0x4B, 0x4D, 0xEA.toByte(), 0, 0, 0, 1))
         out.write("TLIN".toByteArray(Charsets.US_ASCII))
