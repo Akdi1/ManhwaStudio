@@ -1038,6 +1038,7 @@ object ProjectEngine {
             }.toMap()
 
             var removedAudioLayers = 0
+            var retimedAudioForVerification: KineMasterAudioLayerEditor.Result? = null
             ZipFile(temp).use { zip ->
                 val projectEntries = zip.entries().asSequence()
                     .filter { it.name.endsWith(".kmproject", true) }.toList()
@@ -1065,6 +1066,7 @@ object ProjectEngine {
                     edited
                 } else null
 
+                retimedAudioForVerification = retimedAudio
                 val cleanedProject = if (removeOldAudio && retimedAudio == null) {
                     KineMasterAudioCleaner.cleanProject(originalProjectBytes)
                 } else null
@@ -1199,7 +1201,8 @@ object ProjectEngine {
                 val inventory = KineMasterTimelineInspector.inspect(
                     verified.getInputStream(projectEntries.single()).use { it.readBytes() }
                 )
-                if (retimedAudio != null) {
+                if (retimedAudioForVerification != null) {
+                    val verifiedAudio = retimedAudioForVerification!!
                     require(inventory.audioLayers == 1) {
                         "فشل التحقق: يجب أن يحتوي المشروع الناتج على مسار الصوت الجديد وحده."
                     }
@@ -1207,12 +1210,12 @@ object ProjectEngine {
                         verified.getInputStream(projectEntries.single()).use { it.readBytes() }
                     ).single()
                     require(
-                        audio.assetEntry == retimedAudio.assetEntry &&
-                            audio.timelineStartMs == retimedAudio.timelineStartMs &&
-                            audio.timelineEndMs == retimedAudio.timelineEndMs &&
-                            audio.sourceDurationMs == retimedAudio.sourceDurationMs
+                        audio.assetEntry == verifiedAudio.assetEntry &&
+                            audio.timelineStartMs == verifiedAudio.timelineStartMs &&
+                            audio.timelineEndMs == verifiedAudio.timelineEndMs &&
+                            audio.sourceDurationMs == verifiedAudio.sourceDurationMs
                     ) { "فشل التحقق من مسار الصوت الجديد." }
-                    require(verified.getEntry(retimedAudio.assetEntry) != null) {
+                    require(verified.getEntry(verifiedAudio.assetEntry) != null) {
                         "ملف الصوت الجديد غير موجود داخل الحزمة."
                     }
                 } else if (removeOldAudio) {
