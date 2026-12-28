@@ -4,8 +4,9 @@ import java.io.ByteArrayOutputStream
 
 /**
  * Conservative editor for an audio layer already saved by KineMaster.
- * It never synthesizes a new layer: exactly one existing audio layer is required.
- * Unknown protobuf fields and the saved asset URI/ID are preserved byte-for-byte.
+ * It never synthesizes a new layer: at least one existing audio layer is required.
+ * When several exist, the earliest is reused and the remaining audio timeline records are removed.
+ * Unknown protobuf fields and the selected saved asset URI/ID are preserved byte-for-byte.
  */
 internal object KineMasterAudioLayerEditor {
     data class Result(
