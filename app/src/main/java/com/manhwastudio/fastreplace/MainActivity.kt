@@ -1024,6 +1024,7 @@ object ProjectEngine {
                 ref.entry to replacements[i].uri
             }.toMap()
 
+            var removedAudioLayers = 0
             ZipFile(temp).use { zip ->
                 val projectEntry = zip.entries().asSequence()
                     .firstOrNull { it.name.endsWith(".kmproject", true) }
@@ -1035,6 +1036,7 @@ object ProjectEngine {
                     )
                 } else null
 
+                removedAudioLayers = cleanedProject?.removedAudioLayers ?: 0
                 val silentVideos = mutableMapOf<String, File>()
                 if (removeOldAudio) {
                     zip.entries().asSequence()
@@ -1137,11 +1139,10 @@ object ProjectEngine {
                     }
                 }
 
-                cleanedProject?.removedAudioLayers ?: 0
             }
 
             // Validate the completed archive and every entry before exposing it to the user.
-            val removedAudioLayers = ZipFile(exportTemp).use { verified ->
+            ZipFile(exportTemp).use { verified ->
                 val projectEntries = verified.entries().asSequence()
                     .filter { it.name.endsWith(".kmproject", true) }.toList()
                 require(projectEntries.size == 1) { "التصدير غير صالح: يجب أن يحتوي ملف KineMaster على مشروع داخلي واحد." }
@@ -1159,7 +1160,6 @@ object ProjectEngine {
                         "فشل التحقق: ما زالت هناك مسارات صوت قديمة داخل الخط الزمني."
                     }
                 }
-                cleanedProject?.removedAudioLayers ?: 0
             }
             resolver.openOutputStream(destination, "w")!!.use { output ->
                 exportTemp.inputStream().buffered(256 * 1024).use { input ->
