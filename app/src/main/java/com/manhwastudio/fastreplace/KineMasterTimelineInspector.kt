@@ -98,16 +98,30 @@ internal object KineMasterTimelineInspector {
                     value = decoded.first
                     position = decoded.second
                 }
-                1 -> position += 8
+                1 -> {
+                    require(position.toLong() + 8L <= data.size.toLong()) {
+                        "بيانات protobuf مبتورة"
+                    }
+                    position += 8
+                }
                 2 -> {
                     val decoded = readVarint(data, position)
                     position = decoded.second
                     require(decoded.first <= Int.MAX_VALUE.toLong()) { "حقل protobuf كبير جداً" }
+                    val size = decoded.first.toInt()
+                    require(size >= 0 && position.toLong() + size.toLong() <= data.size.toLong()) {
+                        "بيانات protobuf مبتورة"
+                    }
                     payloadStart = position
-                    payloadLength = decoded.first.toInt()
-                    position += decoded.first.toInt()
+                    payloadLength = size
+                    position += size
                 }
-                5 -> position += 4
+                5 -> {
+                    require(position.toLong() + 4L <= data.size.toLong()) {
+                        "بيانات protobuf مبتورة"
+                    }
+                    position += 4
+                }
                 else -> error("نوع protobuf غير مدعوم: $wireType")
             }
             require(position <= data.size) { "بيانات protobuf مبتورة" }
