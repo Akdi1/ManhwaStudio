@@ -77,9 +77,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun ManhwaStudioApp(resolver: ContentResolver) {
     var screen by remember { mutableStateOf("home") }
+    var timelineHandoff by remember { mutableStateOf<TimelineHandoff?>(null) }
 
     when (screen) {
-        "replace" -> FastReplaceApp(resolver) {
+        "replace" -> FastReplaceApp(resolver, timelineHandoff) {
             screen = "home"
         }
 
@@ -87,9 +88,13 @@ fun ManhwaStudioApp(resolver: ContentResolver) {
             screen = "home"
         }
 
-        "timeline" -> AudioImageTimelineScreen {
-            screen = "home"
-        }
+        "timeline" -> AudioImageTimelineScreen(
+            onBack = { screen = "home" },
+            onApply = { handoff ->
+                timelineHandoff = handoff
+                screen = "replace"
+            }
+        )
 
         "timing" -> KineMasterTimingEditorScreen {
             screen = "home"
@@ -307,6 +312,7 @@ data class PickedImage(
 @Composable
 fun FastReplaceApp(
     resolver: ContentResolver,
+    initialHandoff: TimelineHandoff? = null,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -330,9 +336,10 @@ fun FastReplaceApp(
     var busy by remember { mutableStateOf(false) }
     var removeOldAudio by remember { mutableStateOf(true) }
     var startImage by remember { mutableIntStateOf(1) }
-    var narrationUri by remember { mutableStateOf<Uri?>(null) }
-    var narrationName by remember { mutableStateOf("لم يتم اختيار تسجيل جديد") }
-    var narrationDurationMs by remember { mutableLongStateOf(0L) }
+    var narrationUri by remember(initialHandoff) { mutableStateOf(initialHandoff?.audioUri?.let(Uri::parse)) }
+    var narrationName by remember(initialHandoff) { mutableStateOf(if (initialHandoff == null) "لم يتم اختيار تسجيل جديد" else "تسجيل من التحليل الدلالي") }
+    var narrationDurationMs by remember(initialHandoff) { mutableLongStateOf(initialHandoff?.durationMs ?: 0L) }
+    var semanticCues by remember(initialHandoff) { mutableStateOf(initialHandoff?.cues) }
     var exportProgress by remember { mutableFloatStateOf(0f) }
     var status by remember {
         mutableStateOf("اختر مشروع KineMaster ثم الصور الجديدة")
@@ -502,7 +509,8 @@ fun FastReplaceApp(
                                 useImages,
                                 removeOldAudio,
                                 narrationUri,
-                                narrationDurationMs
+                                narrationDurationMs,
+                                semanticCues
                             ) { progress ->
                                 scope.launch(Dispatchers.Main) {
                                     exportProgress = progress
