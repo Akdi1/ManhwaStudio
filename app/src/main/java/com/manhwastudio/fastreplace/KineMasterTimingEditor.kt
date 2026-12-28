@@ -210,19 +210,14 @@ internal object KineMasterTimingEditor {
                 val actual = inspect(
                     verified.getInputStream(projects.single()).use { it.readBytes() }
                 )
-                require(startImageIndex in actual.indices && actual.size == inspect(
-                    ZipFile(temp).use { original ->
-                        val entry = original.entries().asSequence()
-                            .single { it.name.endsWith(".kmproject", true) }
-                        original.getInputStream(entry).use { it.readBytes() }
-                    }
-                ).size) { "فشل التحقق من عدد طبقات الصور بعد التصدير." }
                 val original = ZipFile(temp).use { originalZip ->
                     val entry = originalZip.entries().asSequence()
                         .single { it.name.endsWith(".kmproject", true) }
                     inspect(originalZip.getInputStream(entry).use { it.readBytes() })
                 }
-                require(actual.size == original.size) { "تغير عدد طبقات الصور أثناء التصدير." }
+                require(startImageIndex in actual.indices && actual.size == original.size) {
+                    "فشل التحقق من عدد طبقات الصور بعد التصدير."
+                }
                 cues.forEachIndexed { index, cue ->
                     val layerIndex = startImageIndex + index
                     val expectedStart = timelineStartMs + cue.startMs
