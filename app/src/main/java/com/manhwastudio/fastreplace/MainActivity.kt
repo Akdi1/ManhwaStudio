@@ -1086,6 +1086,7 @@ object ProjectEngine {
         removeOldAudio: Boolean,
         narrationUri: Uri? = null,
         narrationDurationMs: Long = 0L,
+        semanticCues: List<TimelineCue>? = null,
         onProgress: (Float) -> Unit = {}
     ): Int {
         require(targets.size == replacements.size)
@@ -1124,12 +1125,31 @@ object ProjectEngine {
                     // The archive's asset-reference order is not guaranteed to match timeline order.
                     // Anchor narration to the earliest timeline image among the selected replacement targets.
                     val targetEntries = targets.map { it.entry }.toSet()
-                    val firstImage = KineMasterTimingEditor.inspect(originalProjectBytes)
+                    val originalTimings = KineMasterTimingEditor.inspect(originalProjectBytes)
+                    val firstImage = originalTimings
                         .filter { it.entry in targetEntries }
                         .minByOrNull { it.startMs }
                         ?: error("تعذر تحديد بداية أول صورة مستبدلة داخل القالب.")
+                    val firstImageIndex = originalTimings.indexOfFirst { it.entry == firstImage.entry }
+                    require(firstImageIndex >= 0) { "تعذر تحديد موضع أول صورة في الخط الزمني." }
+                    val expectedTargetEntries = originalTimings.drop(firstImageIndex).map { it.entry }.toSet()
+                    require(expectedTargetEntries == targetEntries) {
+                        "الصور المختارة لا تطابق كل طبقات الصور المتبقية من صورة البداية؛ أعد فحص القالب والصور."
+                    }
+                    val cueEditedProject = if (semanticCues != null) {
+                        require(semanticCues.size == targets.size) {
+                            "عدد توقيتات التحليل الدلالي لا يطابق عدد الصور المستبدلة."
+                        }
+                        TimelineValidator.validate(semanticCues, targets.size, narrationDurationMs)
+                        KineMasterTimingEditor.applyCues(
+                            originalProjectBytes,
+                            semanticCues,
+                            firstImage.startMs,
+                            firstImageIndex
+                        )
+                    } else originalProjectBytes
                     val edited = KineMasterAudioLayerEditor.retimeExistingAudio(
-                        originalProjectBytes, firstImage.startMs, narrationDurationMs
+                        cueEditedProject, firstImage.startMs, narrationDurationMs
                     )
                     require(zip.getEntry(edited.assetEntry) != null) {
                         "ملف الصوت المرجعي غير موجود داخل القالب: ${edited.assetEntry}"
