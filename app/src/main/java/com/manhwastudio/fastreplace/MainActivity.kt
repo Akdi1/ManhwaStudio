@@ -1072,7 +1072,15 @@ object ProjectEngine {
                 }
             }
 
-            return refs to bytes
+            // Match the selectable asset list to actual timeline order, not protobuf byte order.
+            val timelineOrder = KineMasterTimingEditor.inspect(bytes)
+                .withIndex()
+                .associate { it.value.entry to it.index }
+            val orderedRefs = refs.sortedBy { timelineOrder[it.entry] ?: Int.MAX_VALUE }
+            require(orderedRefs.all { it.entry in timelineOrder }) {
+                "تعذر ربط بعض الصور بمواضعها داخل الخط الزمني."
+            }
+            return orderedRefs to bytes
         }
     }
 
