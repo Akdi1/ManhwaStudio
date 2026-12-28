@@ -436,21 +436,34 @@ internal object KineMasterTimingEditor {
         while (p < data.size) {
             val start = p
             val key = readVarint(data, p); p = key.second
-            val number = (key.first ushr 3).toInt()
+            val rawNumber = key.first ushr 3
             val wire = (key.first and 7L).toInt()
-            require(number > 0) { "رقم حقل protobuf غير صالح." }
+            require(rawNumber in 1L..536870911L) { "رقم حقل protobuf غير صالح." }
+            val number = rawNumber.toInt()
             var value: Long? = null
             var payloadStart: Int? = null
             var payloadLength: Int? = null
             when (wire) {
                 0 -> { val v = readVarint(data, p); value = v.first; p = v.second }
-                1 -> p += 8
+                1 -> {
+                    require(p.toLong() + 8L <= data.size) { "بيانات protobuf مبتورة." }
+                    p += 8
+                }
                 2 -> {
                     val length = readVarint(data, p); p = length.second
                     require(length.first <= Int.MAX_VALUE.toLong()) { "حقل protobuf كبير جداً." }
-                    payloadStart = p; payloadLength = length.first.toInt(); p += length.first.toInt()
+                    val size = length.first.toInt()
+                    require(size >= 0 && p.toLong() + size.toLong() <= data.size.toLong()) {
+                        "بيانات protobuf مبتورة."
+                    }
+                    payloadStart = p
+                    payloadLength = size
+                    p += size
                 }
-                5 -> p += 4
+                5 -> {
+                    require(p.toLong() + 4L <= data.size) { "بيانات protobuf مبتورة." }
+                    p += 4
+                }
                 else -> error("نوع protobuf غير مدعوم: $wire.")
             }
             require(p <= data.size) { "بيانات protobuf مبتورة." }
@@ -469,6 +482,9 @@ internal object KineMasterTimingEditor {
         var p = initial; var value = 0L; var shift = 0
         while (p < data.size && shift < 64) {
             val b = data[p++].toInt() and 0xFF
+            if (shift == 63) {
+                require(b and 0xFE == 0) { "قيمة protobuf varint تتجاوز 64 بت." }
+            }
             value = value or ((b and 0x7F).toLong() shl shift)
             if (b and 0x80 == 0) return value to p
             shift += 7
