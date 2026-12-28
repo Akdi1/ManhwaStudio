@@ -41,3 +41,10 @@ object TimelineValidator {
         return cues
     }
 }
+
+/** Reviewed semantic timing handed from analysis to Fast Replace. */
+data class TimelineHandoff(
+    val audioUri: String,
+    val durationMs: Long,
+    val cues: List<TimelineCue>
+)
