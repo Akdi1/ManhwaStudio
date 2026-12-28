@@ -90,11 +90,27 @@ internal object KineMasterAudioLayerEditor {
                         parse(timeline.copyOfRange(field.payloadStart, field.payloadEnd))
                             .firstOrNull { it.number == 3 && it.wire == 0 }?.value == 3L
                 }
-                require(audioFields.size == 1) {
-                    "يلزم وجود مسار صوت واحد محفوظ مسبقاً داخل القالب. لم تتم إضافة صوت لأن صيغة إنشاء طبقة جديدة غير مؤكدة."
+                require(audioFields.isNotEmpty()) {
+                    "القالب لا يحتوي على مسار صوت محفوظ يمكن إعادة استخدامه. لم تتم إضافة طبقة جديدة لأن صيغة KineMaster غير مؤكدة."
                 }
-                val audioField = audioFields.single()
-                val layer = timeline.copyOfRange(audioField.payloadStart, audioField.payloadEnd)
+                // Reuse the earliest saved audio layer as the structural template.
+                // Other audio layer records are omitted when replacing narration.
+                val audioCandidates = audioFields.map { field ->
+                    val candidateLayer = timeline.copyOfRange(field.payloadStart, field.payloadEnd)
+                    val candidateMetaField = parse(candidateLayer).firstOrNull {
+                        it.number == 6 && it.wire == 2
+                    } ?: error("بيانات طبقة صوت غير موجودة.")
+                    val candidateMetadata = candidateLayer.copyOfRange(
+                        candidateMetaField.payloadStart, candidateMetaField.payloadEnd
+                    )
+                    val candidateStart = parse(candidateMetadata).firstOrNull {
+                        it.number == 101 && it.wire == 0
+                    }?.value ?: error("بداية مسار صوت غير موجودة.")
+                    Triple(field, candidateLayer, candidateStart)
+                }
+                val selectedAudio = audioCandidates.minBy { it.third }
+                val audioField = selectedAudio.first
+                val layer = selectedAudio.second
                 val layerFields = parse(layer)
                 val metadataFields = layerFields.filter { it.number == 6 && it.wire == 2 }
                 require(metadataFields.size == 1) { "بيانات طبقة الصوت غير فريدة." }
@@ -123,7 +139,17 @@ internal object KineMasterAudioLayerEditor {
                     106 to sourceDurationMs
                 ))
                 val changedLayer = replaceLengthField(layer, metadataField, changedMetadata)
-                val changedTimeline = replaceLengthField(timeline, audioField, changedLayer)
+                val changedTimelineOut = ByteArrayOutputStream(timeline.size)
+                fields.forEach { field ->
+                    when {
+                        field == audioField -> changedTimelineOut.write(
+                            replaceLengthField(timeline, field, changedLayer)
+                        )
+                        field in audioFields -> Unit
+                        else -> changedTimelineOut.write(timeline, field.start, field.end - field.start)
+                    }
+                }
+                val changedTimeline = changedTimelineOut.toByteArray()
                 writeChunk(output, tag, changedTimeline)
                 result = Result(ByteArray(0), "contents/$assetName", timelineStartMs, timelineEndMs, sourceDurationMs)
             } else {
