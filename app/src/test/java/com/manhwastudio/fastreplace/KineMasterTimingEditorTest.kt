@@ -9,6 +9,30 @@ import java.io.ByteArrayOutputStream
 class KineMasterTimingEditorTest {
 
     @Test
+    fun rejectsTruncatedFixedWidthProtobufField() {
+        val malformedLayer = byteArrayOf(0x09, 0x01, 0x02)
+        val malformed = project(malformedLayer)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            KineMasterTimingEditor.inspect(malformed)
+        }
+    }
+
+    @Test
+    fun rejectsOverflowingProtobufVarint() {
+        val malformedLayer = byteArrayOf(
+            0x08,
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x02
+        )
+        val malformed = project(malformedLayer)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            KineMasterTimingEditor.inspect(malformed)
+        }
+    }
+
+    @Test
     fun adjustsOnlyTheSharedImageBoundaryAndPreservesOtherTiming() {
         val original = project(
             image("contents/one.jpg", 1_000, 2_000),
