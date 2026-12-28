@@ -29,6 +29,14 @@ class KineMasterAudioCleanerTest {
         })
     }
 
+    @Test
+    fun removesOnlyAudioAssetsExplicitlyReferencedByDeletedLayers() {
+        val removedByTimeline = setOf("contents/old-narration.mp3")
+        assertTrue(KineMasterAudioCleaner.isRemovedAudioAsset("contents/old-narration.mp3", removedByTimeline))
+        assertTrue(!KineMasterAudioCleaner.isRemovedAudioAsset("contents/music-used-elsewhere.mp3", removedByTimeline))
+        assertTrue(!KineMasterAudioCleaner.isRemovedAudioAsset("contents/sfx.wav", removedByTimeline))
+    }
+
     private fun project(vararg layers: ByteArray): ByteArray {
         val timeline = message(*layers.map { lengthField(2, it) }.toTypedArray())
         return ByteArrayOutputStream().apply {
