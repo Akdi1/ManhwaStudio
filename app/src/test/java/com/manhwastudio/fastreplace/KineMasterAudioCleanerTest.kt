@@ -37,6 +37,26 @@ class KineMasterAudioCleanerTest {
         assertTrue(!KineMasterAudioCleaner.isRemovedAudioAsset("contents/sfx.wav", removedByTimeline))
     }
 
+    @Test
+    fun rejectsTruncatedProtobufLayerWithoutProducingProject() {
+        val malformed = project(byteArrayOf(0x80.toByte()))
+        val failure = runCatching { KineMasterAudioCleaner.cleanProject(malformed) }.exceptionOrNull()
+        assertTrue("Malformed layer must fail closed", failure != null)
+    }
+
+    @Test
+    fun rejectsOverflowingProtobufVarint() {
+        val malformedLayer = byteArrayOf(
+            0x08,
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x02
+        )
+        val failure = runCatching {
+            KineMasterAudioCleaner.cleanProject(project(malformedLayer))
+        }.exceptionOrNull()
+        assertTrue("Overflowing varint must fail closed", failure != null)
+    }
+
     private fun project(vararg layers: ByteArray): ByteArray {
         val timeline = message(*layers.map { lengthField(2, it) }.toTypedArray())
         return ByteArrayOutputStream().apply {
