@@ -340,6 +340,7 @@ fun FastReplaceApp(
     var narrationName by remember(initialHandoff) { mutableStateOf(if (initialHandoff == null) "لم يتم اختيار تسجيل جديد" else "تسجيل من التحليل الدلالي") }
     var narrationDurationMs by remember(initialHandoff) { mutableLongStateOf(initialHandoff?.durationMs ?: 0L) }
     var semanticCues by remember(initialHandoff) { mutableStateOf(initialHandoff?.cues) }
+    var semanticSourceImageUris by remember(initialHandoff) { mutableStateOf(initialHandoff?.imageUris.orEmpty()) }
     var exportProgress by remember { mutableFloatStateOf(0f) }
     var status by remember {
         mutableStateOf("اختر مشروع KineMaster ثم الصور الجديدة")
@@ -437,7 +438,6 @@ fun FastReplaceApp(
 
                     selectionOrder = loaded
                     images = loaded
-                    semanticCues = null
                     sortMode = "ترتيب الاختيار"
                     status =
                         "تم اختيار ${loaded.size} صورة. راجع ترتيبها قبل إنشاء المشروع."
@@ -490,6 +490,11 @@ fun FastReplaceApp(
                         val targetRefs = refs.drop(startImage - 1)
                         require(images.isNotEmpty()) {
                             "اختر الصور الجديدة أولاً."
+                        }
+                        if (semanticCues != null) {
+                            require(images.map { it.uri.toString() } == semanticSourceImageUris) {
+                                "تغيرت الصور أو ترتيبها بعد التحليل الدلالي. أعد تحليل هذه الصور بالترتيب الحالي قبل التصدير."
+                            }
                         }
                         require(images.size == targetRefs.size) {
                             "عدد الصور الجديدة (" + images.size +
