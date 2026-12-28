@@ -89,6 +89,7 @@ class KineMasterAudioLayerEditorTest {
         val audioLayers = KineMasterAudioLayerInspector.inspect(edited.projectBytes)
 
         assertEquals("Only one narration layer should remain", 1, audioLayers.size)
+        assertEquals("One previous audio layer should be reported as removed", 1, edited.removedAudioLayers)
         assertEquals("contents/1001.mp3", edited.assetEntry)
         assertEquals(1_500L, audioLayers.single().timelineStartMs)
         assertEquals(11_500L, audioLayers.single().timelineEndMs)
@@ -111,6 +112,7 @@ class KineMasterAudioLayerEditorTest {
         val audioLayers = KineMasterAudioLayerInspector.inspect(edited.projectBytes)
 
         assertEquals("All previous audio layers must collapse to one narration layer", 1, audioLayers.size)
+        assertEquals("Two previous audio layers should be reported as removed", 2, edited.removedAudioLayers)
         assertEquals("contents/1001.mp3", edited.assetEntry)
         assertEquals(2_000L, audioLayers.single().timelineStartMs)
         assertEquals(32_000L, audioLayers.single().timelineEndMs)
