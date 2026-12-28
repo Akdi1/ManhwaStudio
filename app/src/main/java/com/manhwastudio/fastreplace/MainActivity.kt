@@ -1189,6 +1189,11 @@ object ProjectEngine {
                     require(zip.getEntry(edited.assetEntry) != null) {
                         "ملف الصوت المرجعي غير موجود داخل القالب: ${edited.assetEntry}"
                     }
+                    KineMasterAudioLayerEditor.requireCompatibleAudioFormat(
+                        edited.assetEntry,
+                        resolver.getType(narrationUri),
+                        narrationUri.lastPathSegment
+                    )
                     edited
                 } else null
 
