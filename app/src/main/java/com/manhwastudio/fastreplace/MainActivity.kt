@@ -1113,9 +1113,12 @@ object ProjectEngine {
                         "فعّل حذف صوت القالب القديم قبل إضافة تسجيل الحلقة."
                     }
                     require(targets.isNotEmpty()) { "اختر الصور الجديدة أولاً." }
-                    val firstTarget = targets.first().entry
+                    // The archive's asset-reference order is not guaranteed to match timeline order.
+                    // Anchor narration to the earliest timeline image among the selected replacement targets.
+                    val targetEntries = targets.map { it.entry }.toSet()
                     val firstImage = KineMasterTimingEditor.inspect(originalProjectBytes)
-                        .singleOrNull { it.entry == firstTarget }
+                        .filter { it.entry in targetEntries }
+                        .minByOrNull { it.startMs }
                         ?: error("تعذر تحديد بداية أول صورة مستبدلة داخل القالب.")
                     val edited = KineMasterAudioLayerEditor.retimeExistingAudio(
                         originalProjectBytes, firstImage.startMs, narrationDurationMs
