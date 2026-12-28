@@ -80,7 +80,8 @@ internal object KineMasterAudioLayerInspector {
             val encodedName = meta.firstPayload(114)?.toString(Charsets.UTF_8).orEmpty()
             val match = Regex("kmm://path-rel/contents%2F(.+)$").matchEntire(encodedUri)
                 ?: error("مسار ملف الصوت غير معروف")
-            val assetName = URLDecoder.decode(match.groupValues[1], "UTF-8")
+            // URLDecoder treats '+' as a space, while URI paths treat it literally.
+            val assetName = URLDecoder.decode(match.groupValues[1].replace("+", "%2B"), "UTF-8")
             require(assetName.isNotBlank() && !assetName.contains('/') && !assetName.contains('\\')) {
                 "اسم ملف الصوت غير صالح"
             }
@@ -109,9 +110,10 @@ internal object KineMasterAudioLayerInspector {
         while (position < data.size) {
             val key = readVarint(data, position)
             position = key.second
-            val number = (key.first ushr 3).toInt()
+            val fieldNumber = key.first ushr 3
             val wire = (key.first and 7L).toInt()
-            require(number > 0) { "رقم حقل protobuf غير صالح" }
+            require(fieldNumber in 1L..536870911L) { "رقم حقل protobuf غير صالح" }
+            val number = fieldNumber.toInt()
             var value: Long? = null
             var payload: ByteArray? = null
             when (wire) {
@@ -120,7 +122,10 @@ internal object KineMasterAudioLayerInspector {
                     value = decoded.first
                     position = decoded.second
                 }
-                1 -> position += 8
+                1 -> {
+                    require(position.toLong() + 8L <= data.size) { "بيانات protobuf مبتورة" }
+                    position += 8
+                }
                 2 -> {
                     val decoded = readVarint(data, position)
                     position = decoded.second
@@ -132,7 +137,10 @@ internal object KineMasterAudioLayerInspector {
                     payload = data.copyOfRange(position, position + size)
                     position += size
                 }
-                5 -> position += 4
+                5 -> {
+                    require(position.toLong() + 4L <= data.size) { "بيانات protobuf مبتورة" }
+                    position += 4
+                }
                 else -> error("نوع protobuf غير مدعوم: $wire")
             }
             require(position <= data.size) { "بيانات protobuf مبتورة" }
@@ -148,6 +156,10 @@ internal object KineMasterAudioLayerInspector {
         while (position < data.size && shift < 64) {
             val byte = data[position].toInt() and 0xFF
             position++
+            // A 64-bit protobuf varint may use at most one payload bit in byte 10.
+            if (shift == 63) {
+                require(byte and 0xFE == 0) { "قيمة protobuf varint تتجاوز 64 بت" }
+            }
             result = result or ((byte and 0x7F).toLong() shl shift)
             if (byte and 0x80 == 0) return result to position
             shift += 7
