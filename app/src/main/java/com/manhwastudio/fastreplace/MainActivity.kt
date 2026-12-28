@@ -330,8 +330,21 @@ fun FastReplaceApp(
     }
     var savingTemplate by remember { mutableStateOf(false) }
     var refs by remember { mutableStateOf<List<AssetRef>>(emptyList()) }
-    var images by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
-    var selectionOrder by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
+    // Carry the exact image URIs from semantic analysis into Fast Replace. This avoids
+    // asking the user to pick the same images a second time and prevents URI/order drift.
+    val handedOffImages = remember(initialHandoff) {
+        initialHandoff?.imageUris?.mapIndexed { index, rawUri ->
+            val uri = Uri.parse(rawUri)
+            PickedImage(
+                uri = uri,
+                name = uri.lastPathSegment?.substringAfterLast('/') ?: "صورة ${index + 1}",
+                dateTaken = 0L,
+                dateModified = 0L
+            )
+        }.orEmpty()
+    }
+    var images by remember(initialHandoff) { mutableStateOf(handedOffImages) }
+    var selectionOrder by remember(initialHandoff) { mutableStateOf(handedOffImages) }
     var sortMode by remember { mutableStateOf("ترتيب الاختيار") }
     var busy by remember { mutableStateOf(false) }
     var removeOldAudio by remember { mutableStateOf(true) }
