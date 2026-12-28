@@ -1010,6 +1010,7 @@ object ProjectEngine {
         require(targets.size == replacements.size)
 
         val temp = File.createTempFile("km_replace", ".kine")
+        val exportTemp = File.createTempFile("km_export_verified", ".kine", context.cacheDir)
         val temporaryVideoFiles = mutableListOf<File>()
 
         return try {
@@ -1058,7 +1059,7 @@ object ProjectEngine {
                         }
                 }
 
-                resolver.openOutputStream(destination, "w")!!.use { raw ->
+                exportTemp.outputStream().buffered(256 * 1024).use { raw ->
                     ZipOutputStream(BufferedOutputStream(raw)).use { out ->
                         // Favor fast export; source media is already compressed (JPEG/MP3/MP4).
                         out.setLevel(Deflater.BEST_SPEED)
@@ -1138,8 +1139,37 @@ object ProjectEngine {
 
                 cleanedProject?.removedAudioLayers ?: 0
             }
+
+            // Validate the completed archive and every entry before exposing it to the user.
+            val removedAudioLayers = ZipFile(exportTemp).use { verified ->
+                val projectEntries = verified.entries().asSequence()
+                    .filter { it.name.endsWith(".kmproject", true) }.toList()
+                require(projectEntries.size == 1) { "التصدير غير صالح: يجب أن يحتوي ملف KineMaster على مشروع داخلي واحد." }
+                verified.entries().asSequence().forEach { entry ->
+                    verified.getInputStream(entry).use { input ->
+                        val buffer = ByteArray(128 * 1024)
+                        while (input.read(buffer) >= 0) { /* consume to validate ZIP CRC */ }
+                    }
+                }
+                val inventory = KineMasterTimelineInspector.inspect(
+                    verified.getInputStream(projectEntries.single()).use { it.readBytes() }
+                )
+                if (removeOldAudio) {
+                    require(inventory.audioLayers == 0) {
+                        "فشل التحقق: ما زالت هناك مسارات صوت قديمة داخل الخط الزمني."
+                    }
+                }
+                cleanedProject?.removedAudioLayers ?: 0
+            }
+            resolver.openOutputStream(destination, "w")!!.use { output ->
+                exportTemp.inputStream().buffered(256 * 1024).use { input ->
+                    input.copyTo(output, bufferSize = 256 * 1024)
+                }
+            }
+            removedAudioLayers
         } finally {
             temporaryVideoFiles.forEach { it.delete() }
+            exportTemp.delete()
             temp.delete()
         }
     }
