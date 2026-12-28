@@ -1328,6 +1328,27 @@ object ProjectEngine {
                     require(verified.getEntry(verifiedAudio.assetEntry) != null) {
                         "ملف الصوت الجديد غير موجود داخل الحزمة."
                     }
+                    if (semanticCues != null) {
+                        val verifiedImages = KineMasterTimingEditor.inspect(
+                            verified.getInputStream(projectEntries.single()).use { it.readBytes() }
+                        )
+                        val firstTargetEntry = targets.firstOrNull()?.entry
+                            ?: error("لا توجد صورة بداية للتحقق من التوقيتات.")
+                        val firstIndex = verifiedImages.indexOfFirst { it.entry == firstTargetEntry }
+                        require(firstIndex >= 0) { "اختفت صورة البداية بعد التصدير." }
+                        val actualCueImages = verifiedImages.drop(firstIndex)
+                        require(actualCueImages.size == semanticCues.size) {
+                            "عدد صور الحلقة الناتجة لا يطابق التوقيتات الدلالية."
+                        }
+                        val anchorMs = actualCueImages.first().startMs
+                        semanticCues.forEachIndexed { index, cue ->
+                            val actual = actualCueImages[index]
+                            require(
+                                actual.startMs == anchorMs + cue.startMs &&
+                                    actual.endMs == anchorMs + cue.endMs
+                            ) { "فشل التحقق من توقيت الصورة ${index + 1} بعد التصدير." }
+                        }
+                    }
                 } else if (removeOldAudio) {
                     require(inventory.audioLayers == 0) {
                         "فشل التحقق: ما زالت هناك مسارات صوت قديمة داخل الخط الزمني."
