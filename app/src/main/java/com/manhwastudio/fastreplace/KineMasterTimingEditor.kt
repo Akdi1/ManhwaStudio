@@ -220,8 +220,8 @@ internal object KineMasterTimingEditor {
                 }
                 cues.forEachIndexed { index, cue ->
                     val layerIndex = startImageIndex + index
-                    val expectedStart = timelineStartMs + cue.startMs
-                    val expectedEnd = timelineStartMs + cue.endMs
+                    val expectedStart = original[startImageIndex].startMs + cue.startMs
+                    val expectedEnd = original[startImageIndex].startMs + cue.endMs
                     require(
                         actual[layerIndex].startMs == expectedStart &&
                             actual[layerIndex].endMs == expectedEnd
