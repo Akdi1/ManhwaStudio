@@ -84,9 +84,10 @@ internal object KineMasterTimelineInspector {
             val start = position
             val key = readVarint(data, position)
             position = key.second
-            val number = (key.first ushr 3).toInt()
+            val rawNumber = key.first ushr 3
+            require(rawNumber in 1L..536870911L) { "رقم حقل protobuf غير صالح" }
+            val number = rawNumber.toInt()
             val wireType = (key.first and 7L).toInt()
-            require(number > 0) { "رقم حقل protobuf غير صالح" }
 
             var value: Long? = null
             var payloadStart: Int? = null
@@ -122,6 +123,10 @@ internal object KineMasterTimelineInspector {
         while (position < data.size && shift < 64) {
             val byte = data[position].toInt() and 0xFF
             position++
+            // The tenth byte of a 64-bit varint may carry only one payload bit.
+            if (shift == 63) {
+                require(byte and 0xFE == 0) { "قيمة protobuf varint تتجاوز 64 بت" }
+            }
             result = result or ((byte and 0x7F).toLong() shl shift)
             if ((byte and 0x80) == 0) return result to position
             shift += 7
