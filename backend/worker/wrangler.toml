@@ -5,4 +5,4 @@ workers_dev = true
 
 [vars]
 GEMINI_MODEL = "gemini-2.5-flash"
-AI_REQUESTS_ENABLED = "false"
+AI_REQUESTS_ENABLED = "true"
