@@ -515,7 +515,7 @@ private fun listTemplates(dir: File): List<File> =
 private fun imageDate(image: PickedImage): Long =
     if (image.dateTaken > 0) image.dateTaken else image.dateModified
 
-private fun displayName(resolver: ContentResolver, uri: Uri): String = runCatching {
+internal fun displayName(resolver: ContentResolver, uri: Uri): String = runCatching {
     resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
         if (it.moveToFirst()) it.getString(0) else null
     }
