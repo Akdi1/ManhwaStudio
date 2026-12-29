@@ -3,8 +3,13 @@ name: Deploy ManhwaStudio AI Worker
 on:
   workflow_dispatch:
     inputs:
+      ref:
+        description: "Git branch or commit to deploy"
+        required: true
+        default: "feature/provider-switch-local-first"
+        type: string
       confirm_deploy:
-        description: "Deploy the Worker to the Cloudflare account connected through repository secrets"
+        description: "Deploy the Worker to the existing Cloudflare Worker"
         required: true
         type: choice
         options:
@@ -25,8 +30,10 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
-      - name: Checkout
+      - name: Checkout selected development ref
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -39,5 +46,5 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: TypeScript check
         run: npm run check
-      - name: Deploy Worker (AI requests remain disabled)
+      - name: Deploy existing ManhwaStudio AI Worker
         run: npx wrangler deploy
