@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
-class AiTimelineModelsTest {
+class TimelineValidatorTest {
     @Test
     fun acceptsShortNarrationWhenAllImagesCoverExactlyItsDuration() {
         val cues = listOf(
@@ -62,24 +62,4 @@ class AiTimelineModelsTest {
             TimelineValidator.validate(cues, imageCount = 2, audioDurationMs = 2_000)
         }
     }
-    @Test
-    fun infersAudioMimeFromExtensionWhenAndroidProviderReturnsGenericType() {
-        assertEquals("audio/mp4", resolveAudioMime("application/octet-stream", "narration.m4a"))
-        assertEquals("audio/mpeg", resolveAudioMime(null, "narration.mp3"))
-        assertEquals("audio/wav", resolveAudioMime("", "narration.wav"))
-    }
-
-    @Test
-    fun keepsSpecificAudioMimeAndNormalizesAliases() {
-        assertEquals("audio/mp4", resolveAudioMime("audio/x-m4a", "narration.m4a"))
-        assertEquals("audio/mpeg", resolveAudioMime("audio/mp3", "narration.mp3"))
-    }
-
-    @Test
-    fun rejectsUnknownAudioMimeInsteadOfPretendingItIsMp3() {
-        assertThrows(IllegalArgumentException::class.java) {
-            resolveAudioMime("application/octet-stream", "voice.unknown")
-        }
-    }
-
 }
