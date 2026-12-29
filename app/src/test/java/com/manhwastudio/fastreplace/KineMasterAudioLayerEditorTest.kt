@@ -156,6 +156,39 @@ class KineMasterAudioLayerEditorTest {
         )
     }
 
+
+    @Test
+    fun reusesEarliestAudioLayerWhenSavedLayersHaveDifferentStartTimes() {
+        val firstHex = audioLayerHex
+        val secondHex = audioLayerHex.replace("313030312e6d7033", "313030322e6d7033")
+        val firstLayer = firstHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val secondLayer = secondHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+
+        // Put the later-starting layer first in TLIN to prove selection is timeline-based,
+        // not simply the first serialized audio record.
+        val delayedHex =
+            "08f896a8a0ead487e5bb0110a69af5a799adaeb8191803328401a8068f05b006e016c806e907d006e011d80600e0060ff806648207226b6d6d3a2f2f706174682d72656c2f636f6e74656e7473253246313030312e6d7033920707312e2e2e6d7033980700a00700a80700d00700da0704008ae001e207026464f00700f80700800800900800980800a00800a80800c20800ca0800d20800e00864e80800"
+        val laterLayer = delayedHex.replace("313030312e6d7033", "313030322e6d7033")
+            .chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+
+        val timeline = byteArrayOf(0x12) + encodeVarint(laterLayer.size.toLong()) + laterLayer +
+            byteArrayOf(0x12) + encodeVarint(firstLayer.size.toLong()) + firstLayer
+        val project = projectWithTimelineBytes(timeline)
+        val originalStarts = KineMasterAudioLayerInspector.inspect(project).map { it.timelineStartMs }
+        assertTrue("The fixture must contain different audio start times", originalStarts.distinct().size == 2)
+
+        val expectedAsset = if (originalStarts[0] < originalStarts[1]) {
+            "contents/1002.mp3"
+        } else {
+            "contents/1001.mp3"
+        }
+        val edited = KineMasterAudioLayerEditor.retimeExistingAudio(project, 2_500L, 15_000L)
+
+        assertEquals("The earliest timeline layer must be reused, even if it is not first in TLIN", expectedAsset, edited.assetEntry)
+        assertEquals(1, KineMasterAudioLayerInspector.inspect(edited.projectBytes).size)
+        assertEquals(1, edited.removedAudioLayers)
+    }
+
     private fun encodeVarint(value: Long): ByteArray {
         var remaining = value
         val out = ByteArrayOutputStream()
