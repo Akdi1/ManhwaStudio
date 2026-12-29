@@ -50,6 +50,37 @@ function reply(status: number, value: unknown): Response {
   return new Response(JSON.stringify(value), { status, headers: JSON_HEADERS });
 }
 
+class RequestTooLargeError extends Error {
+  constructor() {
+    super("REQUEST_TOO_LARGE");
+    this.name = "RequestTooLargeError";
+  }
+}
+
+async function readRequestTextWithinLimit(request: Request, maxBytes: number): Promise<string> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let totalBytes = 0;
+  let text = "";
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      totalBytes += chunk.value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel("Request body exceeds configured limit");
+        throw new RequestTooLargeError();
+      }
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+
 function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -360,11 +391,11 @@ export default {
     if (declaredLength > MAX_BODY_BYTES) return reply(413, { error: "REQUEST_TOO_LARGE" });
     let body: JsonBody;
     try {
-      const raw = await request.text();
-      if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return reply(413, { error: "REQUEST_TOO_LARGE" });
+      const raw = await readRequestTextWithinLimit(request, MAX_BODY_BYTES);
       body = JSON.parse(raw);
       validateBody(body);
     } catch (error) {
+      if (error instanceof RequestTooLargeError) return reply(413, { error: "REQUEST_TOO_LARGE" });
       return reply(400, { error: "INVALID_REQUEST", message: error instanceof Error ? error.message : "Invalid JSON" });
     }
     try {
