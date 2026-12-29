@@ -335,6 +335,19 @@ internal object KineMasterTimingEditor {
         }
     }
 
+    /** Drops the image layers that use [entries]; every other layer is kept byte for byte. */
+    fun removeImageLayers(project: ByteArray, entries: Set<String>): ByteArray {
+        val timeline = findTimeline(project)
+        val dropped = readLayers(timeline).filter { it.timing.entry in entries }
+        require(dropped.map { it.timing.entry }.toSet() == entries) { "تعذر تحديد كل الصور المطلوب حذفها." }
+        val indexes = dropped.map { it.fieldIndex }.toSet()
+        val out = ByteArrayOutputStream(timeline.size)
+        parse(timeline).forEachIndexed { index, field ->
+            if (index !in indexes) out.write(timeline, field.start, field.end - field.start)
+        }
+        return replaceTimeline(project, out.toByteArray())
+    }
+
     private fun readLayers(timeline: ByteArray): List<Layer> {
         val result = mutableListOf<Layer>()
         parse(timeline).forEachIndexed { index, layerField ->

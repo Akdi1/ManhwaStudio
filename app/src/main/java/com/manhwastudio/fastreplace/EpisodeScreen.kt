@@ -59,6 +59,7 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
 
     var audio by remember { mutableStateOf<Uri?>(null) }
     var audioName by remember { mutableStateOf("") }
+    var removeAudio by remember { mutableStateOf(true) }
     var duration by remember { mutableLongStateOf(0L) }
 
     // boundaries[i] = time at which image i+2 appears
@@ -198,7 +199,7 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
     }
 
     val needed = if (refs.isEmpty()) 0 else refs.size - startImage + 1
-    val countMatches = needed > 0 && images.size == needed
+    val countMatches = needed > 0 && images.isNotEmpty() && images.size <= needed
     val syncStarted = boundaries.isNotEmpty()
     val syncComplete = images.isNotEmpty() && boundaries.size == images.size - 1
 
@@ -220,7 +221,7 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                     withContext(Dispatchers.IO) {
                         ProjectEngine.replace(
                             context, resolver, source, destination, refs.drop(startImage - 1), images,
-                            true, narration, duration, cues
+                            narration != null || removeAudio, narration, duration, cues
                         ) { progress = it }
                     }
                     status = "اكتمل المشروع. افتحه في KineMaster للمسات الأخيرة."
@@ -315,7 +316,7 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                     Text("اختيار الصور دفعة واحدة")
                 }
                 Text(
-                    "المطلوب $needed — المختار ${images.size}",
+                    "في القالب $needed — المختار ${images.size}",
                     color = if (countMatches) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
                 )
                 if (images.isNotEmpty()) {
@@ -365,7 +366,23 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                 Button(onClick = { audioPicker.launch(arrayOf("audio/*")) }, enabled = !busy && extension != null) {
                     Text(if (audio == null) "اختيار التسجيل" else audioName)
                 }
-                Text("تُحذف كل الأصوات القديمة، ويبدأ التسجيل عند الصورة $startImage.")
+                if (audio == null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(removeAudio, { removeAudio = it }, enabled = !busy)
+                        Text("حذف أصوات القالب (التصدير دون تسجيل)")
+                    }
+                } else {
+                    Text("تُحذف كل الأصوات القديمة، ويبدأ التسجيل عند الصورة $startImage.")
+                    TextButton(
+                        onClick = {
+                            resetSync()
+                            player?.release()
+                            player = null
+                            audio = null
+                        },
+                        enabled = !busy
+                    ) { Text("إزالة التسجيل") }
+                }
             }
 
             if (audio != null && countMatches && images.size > 1) {
@@ -468,19 +485,19 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                 val blocker = when {
                     images.isEmpty() -> "اختر صور الحلقة أولاً."
                     images.size > needed ->
-                        "اخترت ${images.size} صورة، والقالب يتسع لـ $needed ابتداءً من الصورة $startImage. الزائد ${images.size - needed}."
-                    images.size < needed ->
-                        "اخترت ${images.size} صورة، والمطلوب $needed ابتداءً من الصورة $startImage. الناقص ${needed - images.size}."
+                        "صورك أكثر من القالب بـ ${images.size - needed}. تكرار أسلوب القالب غير مدعوم بعد."
                     syncStarted && !syncComplete -> "أكمل المزامنة أو اضغط «إلغاء المزامنة»."
                     else -> null
                 }
                 if (blocker != null) Text(blocker, color = MaterialTheme.colorScheme.error)
+                else if (images.size < needed) {
+                    Text("ستُحذف آخر ${needed - images.size} صورة من القالب لينتهي عند آخر صورة جديدة (تجريبي).")
+                }
                 Button(
                     onClick = { savePicker.launch(templateName.removeSuffix(".kine") + "_NEW.kine") },
                     enabled = !busy && countMatches && (!syncStarted || syncComplete),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("تصدير المشروع الجديد") }
-                if (audio == null) Text("لم تختر تسجيلاً: ستُحذف الأصوات القديمة فقط.")
             }
         }
     }

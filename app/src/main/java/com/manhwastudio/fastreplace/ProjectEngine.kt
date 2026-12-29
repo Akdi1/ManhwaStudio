@@ -116,7 +116,7 @@ object ProjectEngine {
         resolver: ContentResolver,
         source: Uri,
         destination: Uri,
-        targets: List<AssetRef>,
+        allTargets: List<AssetRef>,
         replacements: List<PickedImage>,
         removeOldAudio: Boolean,
         narrationUri: Uri? = null,
@@ -124,7 +124,10 @@ object ProjectEngine {
         semanticCues: List<TimelineCue>? = null,
         onProgress: (Float) -> Unit = {}
     ): Int {
-        require(targets.size == replacements.size)
+        require(replacements.isNotEmpty() && replacements.size <= allTargets.size)
+        // With fewer new images, the remaining template images are removed so the video ends earlier.
+        val targets = allTargets.take(replacements.size)
+        val droppedEntries = allTargets.drop(replacements.size).map { it.entry }.toSet()
 
         val temp = File.createTempFile("km_replace", ".kine")
         val exportTemp = File.createTempFile("km_export_verified", ".kine", context.cacheDir)
@@ -151,7 +154,9 @@ object ProjectEngine {
                 }
                 val projectEntry = projectEntries.single()
 
-                val originalProjectBytes = zip.getInputStream(projectEntry).use { it.readBytes() }
+                val templateBytes = zip.getInputStream(projectEntry).use { it.readBytes() }
+                val originalProjectBytes = if (droppedEntries.isEmpty()) templateBytes
+                    else KineMasterTimingEditor.removeImageLayers(templateBytes, droppedEntries)
                 val retimedAudio = if (narrationUri != null) {
                     require(removeOldAudio) {
                         "فعّل حذف صوت القالب القديم قبل إضافة تسجيل الحلقة."
@@ -203,6 +208,7 @@ object ProjectEngine {
                 } else null
 
                 val projectBytesToWrite = retimedAudio?.projectBytes ?: cleanedProject?.projectBytes
+                    ?: originalProjectBytes.takeIf { droppedEntries.isNotEmpty() }
                 val narrationAssetEntry = retimedAudio?.assetEntry
                 val removedAudioAssets = retimedAudio?.removedAudioAssets.orEmpty()
                 removedAudioLayers = retimedAudio?.removedAudioLayers ?: cleanedProject?.removedAudioLayers ?: 0
