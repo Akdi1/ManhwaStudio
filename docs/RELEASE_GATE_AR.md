@@ -3,12 +3,14 @@
 
 ## حالة التحقق الآلي الأخيرة — 2026-12-29
 
-- آخر commit على فرع التطوير وقت هذا التحقق: `1fb6928965177a90e634467016cf17a9fca21e96`.
-- GitHub Actions run: [52418493078](https://github.com/Akdi1/ManhwaStudio/actions/runs/52418493078).
+- آخر commit على فرع التطوير وقت هذا التحقق: `ab0ed5c6794c5e798df3054a3400d4b45e3790ad`.
+- Android Actions run: [52419078398](https://github.com/Akdi1/ManhwaStudio/actions/runs/52419078398).
+- Worker Actions run: [52419078429](https://github.com/Akdi1/ManhwaStudio/actions/runs/52419078429).
 - نتيجة `Run JVM unit tests`: نجاح.
 - نتيجة `Build Debug APK`: نجاح.
 - نتيجة `Upload APK`: نجاح.
-- تم رفع artifact باسم `ManhwaStudio-debug` بحجم 20,430,192 بايت، وحالته غير منتهية الصلاحية وقت الفحص.
+- تم رفع artifact باسم `ManhwaStudio-debug` بحجم 20,430,194 بايت، وحالته غير منتهية الصلاحية وقت الفحص.
+- نتيجة فحص TypeScript للـWorker: نجاح.
 - هذا إثبات لاجتياز البناء والاختبارات الآلية فقط، وليس إثبات تشغيل ملف `.kine` داخل KineMaster.
 - لم يُدمج فرع التطوير في `main` ولم يُنشر Worker ضمن هذا التحقق.
 
@@ -19,7 +21,7 @@
 - [x] تشغيل JVM unit tests على commit `1fb6928`.
 - [x] بناء Debug APK على commit `1fb6928`.
 - [x] رفع APK artifact والتأكد من أنه غير منتهي الصلاحية وقت الفحص.
-- [ ] تشغيل فحص TypeScript للـ Cloudflare Worker عند تعديل ملفات `backend/worker`.
+- [x] تشغيل فحص TypeScript للـ Cloudflare Worker على commit `ab0ed5c` (run 52419078429).
 - [ ] التأكد من عدم وجود مفاتيح API أو رموز وصول داخل Git.
 
 ## 2. اختبارات القالب وFast Replace على Android
