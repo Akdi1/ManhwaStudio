@@ -81,3 +81,45 @@ class AiProviderFallbackCoordinatorTest {
         assertEquals(listOf(AiProvider.GEMINI), attempted)
     }
 }
+
+    @Test
+    fun refusesToCallAnyProviderWhenUserHasNotConsented() = runBlocking {
+        val coordinator = AiProviderFallbackCoordinator()
+        val attempted = mutableListOf<AiProvider>()
+
+        val failure = runCatching {
+            coordinator.execute(
+                consentedProviders = emptySet(),
+                preferredProvider = AiProvider.GEMINI
+            ) { provider ->
+                attempted += provider
+                "must not run"
+            }
+        }.exceptionOrNull()
+
+        assertEquals("لا توجد موافقة سحابية لأي محرك", failure?.message)
+        assertEquals(emptyList<AiProvider>(), attempted)
+    }
+
+    @Test
+    fun doesNotFallbackForUnknownProviderFailures() = runBlocking {
+        val coordinator = AiProviderFallbackCoordinator()
+        val attempted = mutableListOf<AiProvider>()
+
+        val failure = runCatching {
+            coordinator.execute(
+                consentedProviders = AiProvider.values().toSet(),
+                preferredProvider = AiProvider.GEMINI
+            ) { provider ->
+                attempted += provider
+                throw AiProviderRequestException(
+                    AiProviderFailureKind.UNKNOWN,
+                    "Unexpected provider response"
+                )
+            }
+        }.exceptionOrNull()
+
+        assertEquals(AiProviderFailureKind.UNKNOWN,
+            (failure as? AiProviderRequestException)?.kind)
+        assertEquals(listOf(AiProvider.GEMINI), attempted)
+    }
