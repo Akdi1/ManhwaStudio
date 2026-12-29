@@ -176,9 +176,38 @@ async function geminiTranscribe(body: JsonBody, env: Env): Promise<Response> {
   const output = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
   try {
     const parsed = JSON.parse(output);
-    return reply(200, { provider: "GEMINI", model, transcript: parsed.transcript ?? "", segments: parsed.segments ?? [] });
+    const transcript = typeof parsed.transcript === "string" ? parsed.transcript.trim() : "";
+    const segments = Array.isArray(parsed.segments) ? parsed.segments : [];
+    const normalizeForCoverage = (value: string) =>
+      value.normalize("NFC").replace(/[\\s\\p{P}\\p{M}\\u0640]/gu, "");
+    let previousEnd = 0;
+    const validSegments = segments.length > 0 && segments.every((segment: any) => {
+      const valid = Number.isFinite(segment.startMs) && Number.isFinite(segment.endMs) &&
+        segment.startMs >= previousEnd && segment.endMs > segment.startMs &&
+        segment.endMs <= (body.durationMs ?? Number.MAX_SAFE_INTEGER) &&
+        typeof segment.text === "string" && segment.text.trim().length > 0;
+      if (valid) previousEnd = segment.endMs;
+      return valid;
+    });
+    const coveredText = segments.map((segment: any) =>
+      typeof segment.text === "string" ? segment.text : ""
+    ).join("");
+    const coversTranscript = transcript.length > 0 &&
+      normalizeForCoverage(coveredText) === normalizeForCoverage(transcript);
+    if (!validSegments || !coversTranscript) {
+      return reply(502, {
+        error: coversTranscript ? "TRANSCRIPTION_TIMING_INVALID" : "TRANSCRIPTION_INCOMPLETE",
+        message: coversTranscript
+          ? "أعاد محرك التفريغ مقاطع ذات توقيتات ناقصة أو غير مرتبة أو خارج مدة التسجيل."
+          : "لم تغطِّ المقاطع الموقّتة النص المفرغ كاملاً؛ أعد المحاولة أو استخدم تسجيلاً أوضح."
+      });
+    }
+    return reply(200, { provider: "GEMINI", model, transcript, segments });
   } catch {
-    return reply(200, { provider: "GEMINI", model, transcript: output, segments: [] });
+    return reply(502, {
+      error: "TRANSCRIPTION_PARSE_FAILED",
+      message: "تعذر تحليل نتيجة تفريغ الصوت إلى نص ومقاطع موقّتة صالحة."
+    });
   }
 }
 
