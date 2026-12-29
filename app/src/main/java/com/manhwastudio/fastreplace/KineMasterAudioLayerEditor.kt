@@ -15,7 +15,8 @@ internal object KineMasterAudioLayerEditor {
         val timelineStartMs: Long,
         val timelineEndMs: Long,
         val sourceDurationMs: Long,
-        val removedAudioLayers: Int
+        val removedAudioLayers: Int,
+        val removedAudioAssets: Set<String>
     )
 
     private data class Field(
@@ -127,13 +128,19 @@ internal object KineMasterAudioLayerEditor {
                 requiredValue(101); requiredValue(102); requiredValue(106)
                 val uriFields = metaFields.filter { it.number == 112 && it.wire == 2 }
                 require(uriFields.size == 1) { "مسار ملف الصوت غير فريد أو مفقود." }
-                val uri = String(metadata.copyOfRange(uriFields.single().payloadStart, uriFields.single().payloadEnd), Charsets.UTF_8)
-                val prefix = "kmm://path-rel/contents%2F"
-                require(uri.startsWith(prefix)) { "مسار ملف الصوت غير مدعوم." }
-                val encodedName = uri.removePrefix(prefix)
-                val assetName = java.net.URLDecoder.decode(encodedName.replace("+", "%2B"), "UTF-8")
-                require(assetName.isNotBlank() && !assetName.contains('/') && !assetName.contains('\\') &&
-                    assetName != "." && assetName != "..") { "اسم ملف الصوت غير آمن." }
+                val selectedAssetEntry = assetEntryFromLayer(layer)
+                    ?: error("مسار ملف الصوت المحفوظ غير صالح.")
+                // Only remove an old audio file when no retained timeline layer references it.
+                // Some KineMaster templates may share one archive asset between multiple layers.
+                val retainedAssetEntries = fields
+                    .filter { it.number == 2 && it.wire == 2 && (it !in audioFields || it == audioField) }
+                    .mapNotNull { field ->
+                        assetEntryFromLayer(timeline.copyOfRange(field.payloadStart, field.payloadEnd))
+                    }.toSet()
+                val removedAudioAssets = audioCandidates
+                    .filter { it.first != audioField }
+                    .mapNotNull { assetEntryFromLayer(it.second) }
+                    .toSet() - retainedAssetEntries
 
                 val changedMetadata = rewrite(metadata, mapOf(
                     101 to timelineStartMs,
@@ -156,8 +163,8 @@ internal object KineMasterAudioLayerEditor {
                 val changedTimeline = changedTimelineOut.toByteArray()
                 writeChunk(output, tag, changedTimeline)
                 result = Result(
-                    ByteArray(0), "contents/$assetName", timelineStartMs, timelineEndMs,
-                    sourceDurationMs, audioFields.size - 1
+                    ByteArray(0), selectedAssetEntry, timelineStartMs, timelineEndMs,
+                    sourceDurationMs, audioFields.size - 1, removedAudioAssets
                 )
             } else {
                 output.write(projectBytes, position, end - position)
@@ -166,6 +173,19 @@ internal object KineMasterAudioLayerEditor {
         }
         require(timelineSeen && result != null) { "لم يتم العثور على جزء TLIN أو مسار صوت." }
         return result!!.copy(projectBytes = output.toByteArray())
+    }
+
+    private fun assetEntryFromLayer(layer: ByteArray): String? {
+        val metadataField = parse(layer).firstOrNull { it.number == 6 && it.wire == 2 } ?: return null
+        val metadata = layer.copyOfRange(metadataField.payloadStart, metadataField.payloadEnd)
+        val uriField = parse(metadata).firstOrNull { it.number == 112 && it.wire == 2 } ?: return null
+        val uri = String(metadata.copyOfRange(uriField.payloadStart, uriField.payloadEnd), Charsets.UTF_8)
+        val prefix = "kmm://path-rel/contents%2F"
+        if (!uri.startsWith(prefix)) return null
+        val decoded = java.net.URLDecoder.decode(uri.removePrefix(prefix).replace("+", "%2B"), "UTF-8")
+        require(decoded.isNotBlank() && !decoded.contains('/') && !decoded.contains('\\') &&
+            decoded != "." && decoded != "..") { "اسم ملف صوتي غير آمن." }
+        return "contents/$decoded"
     }
 
     private fun rewrite(data: ByteArray, replacements: Map<Int, Long>): ByteArray {
