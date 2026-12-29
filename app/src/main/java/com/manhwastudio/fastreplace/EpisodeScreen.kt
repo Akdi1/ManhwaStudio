@@ -465,7 +465,16 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
 
             if (refs.isNotEmpty()) item {
                 Step("6. التصدير")
-                if (syncStarted && !syncComplete) Text("أكمل المزامنة أو اضغط «إلغاء المزامنة».")
+                val blocker = when {
+                    images.isEmpty() -> "اختر صور الحلقة أولاً."
+                    images.size > needed ->
+                        "اخترت ${images.size} صورة، والقالب يتسع لـ $needed ابتداءً من الصورة $startImage. الزائد ${images.size - needed}."
+                    images.size < needed ->
+                        "اخترت ${images.size} صورة، والمطلوب $needed ابتداءً من الصورة $startImage. الناقص ${needed - images.size}."
+                    syncStarted && !syncComplete -> "أكمل المزامنة أو اضغط «إلغاء المزامنة»."
+                    else -> null
+                }
+                if (blocker != null) Text(blocker, color = MaterialTheme.colorScheme.error)
                 Button(
                     onClick = { savePicker.launch(templateName.removeSuffix(".kine") + "_NEW.kine") },
                     enabled = !busy && countMatches && (!syncStarted || syncComplete),
