@@ -63,6 +63,30 @@ class KineMasterAudioLayerEditorTest {
 
 
     @Test
+    fun rejectsNegativeTimelineStartBeforeEditingProject() {
+        val layer = audioLayerHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val failure = runCatching {
+            KineMasterAudioLayerEditor.retimeExistingAudio(
+                projectWithTimelineLayer(layer), timelineStartMs = -1L, sourceDurationMs = 1_000L
+            )
+        }.exceptionOrNull()
+        assertTrue("A negative timeline start must be rejected", failure != null)
+    }
+
+    @Test
+    fun rejectsTimelineEndOverflowInsteadOfWrappingDuration() {
+        val layer = audioLayerHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val failure = runCatching {
+            KineMasterAudioLayerEditor.retimeExistingAudio(
+                projectWithTimelineLayer(layer),
+                timelineStartMs = Long.MAX_VALUE - 10L,
+                sourceDurationMs = 20L
+            )
+        }.exceptionOrNull()
+        assertTrue("Timeline end overflow must be rejected", failure != null)
+    }
+
+    @Test
     fun retimesDelayedAudioLayerWithoutChangingItsSavedIdentityOrName() {
         val delayedHex =
             "08f896a8a0ead487e5bb0110a69af5a799adaeb8191803328401a8068f05b006e016c806e907d006e011d80600e0060ff806648207226b6d6d3a2f2f706174682d72656c2f636f6e74656e7473253246313030312e6d7033920707312e2e2e6d7033980700a00700a80700d00700da0704008ae001e207026464f00700f80700800800900800980800a00800a80800c20800ca0800d20800e00864e80800"
