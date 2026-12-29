@@ -52,6 +52,33 @@ object SyncLogic {
         return chosen.sorted()
     }
 
+    /** Where each spoken sentence starts: 0, then just before speech resumes after every pause. */
+    fun sentenceStarts(silences: List<Silence>, durationMs: Long): List<Long> =
+        listOf(0L) + boundariesFromSilences(silences, Int.MAX_VALUE, durationMs)
+
+    /** Splits a sentence that has no pause in it; unchanged when the cut is too close to another one. */
+    fun splitSentence(starts: List<Long>, atMs: Long, durationMs: Long): List<Long> =
+        if (atMs <= 0L || (starts + durationMs).any { kotlin.math.abs(it - atMs) < MIN_IMAGE_MS }) starts
+        else (starts + atMs).sorted()
+
+    /**
+     * counts[i] is how many images, in order, belong to sentence i. Images of one sentence share its
+     * time equally; a sentence with 0 images keeps the previous image on screen.
+     */
+    fun boundariesFromSentences(starts: List<Long>, counts: List<Int>, imageCount: Int, durationMs: Long): List<Long> {
+        require(counts.size <= starts.size && counts.sum() == imageCount) { "وزّع كل الصور على الجمل." }
+        require(counts.firstOrNull() != 0) { "الجملة الأولى تحتاج صورة." }
+        val used = counts.indices.filter { counts[it] > 0 }
+        val imageStarts = used.flatMapIndexed { k, sentence ->
+            val from = starts[sentence]
+            val length = (used.getOrNull(k + 1)?.let { starts[it] } ?: durationMs) - from
+            val count = counts[sentence]
+            require(length / count >= MIN_IMAGE_MS) { "الجملة ${sentence + 1} أقصر من أن تتسع لـ $count صور." }
+            (0 until count).map { from + length * it / count }
+        }
+        return imageStarts.drop(1)
+    }
+
     /** Adds a tapped boundary; returns the list unchanged when the tap is too close to the previous one. */
     fun addBoundary(boundaries: List<Long>, atMs: Long, imageCount: Int, durationMs: Long): List<Long> {
         val previous = boundaries.lastOrNull() ?: 0L

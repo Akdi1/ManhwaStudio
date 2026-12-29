@@ -70,6 +70,12 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
     var playing by remember { mutableStateOf(false) }
     var position by remember { mutableLongStateOf(0L) }
 
+    // Sentence-by-sentence sync: where each sentence starts, and how many images each one got.
+    var sentences by remember { mutableStateOf<List<Long>>(emptyList()) }
+    var counts by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var sentencePause by remember { mutableFloatStateOf(0.5f) }
+    var stopAt by remember { mutableStateOf<Long?>(null) }
+
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var status by remember { mutableStateOf("ابدأ باختيار قالب KineMaster") }
@@ -77,9 +83,11 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
     fun pause() {
         player?.takeIf { it.isPlaying }?.pause()
         playing = false
+        stopAt = null
     }
 
     fun play(from: Long? = null) {
+        stopAt = null
         val current = player ?: return
         if (from != null) {
             current.seekTo(from.coerceAtLeast(0L).toInt())
@@ -96,13 +104,15 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
             val current = player ?: break
             position = current.currentPosition.toLong()
             if (!current.isPlaying) playing = false
-            delay(100)
+            stopAt?.let { if (position >= it) pause() }
+            delay(50)
         }
     }
 
     fun resetSync() {
         pause()
         boundaries = emptyList()
+        counts = emptyList()
     }
 
     fun setImages(list: List<PickedImage>) {
@@ -156,6 +166,7 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
         if (uri != null) scope.launch {
             try {
                 resetSync()
+                sentences = emptyList()
                 player?.release()
                 player = null
                 audio = null
@@ -200,7 +211,9 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
 
     val needed = if (refs.isEmpty()) 0 else refs.size - startImage + 1
     val countMatches = needed > 0 && images.isNotEmpty()
+    // One image has no transition, so an empty boundary list can still be a finished assignment.
     val syncStarted = boundaries.isNotEmpty()
+    val assigning = counts.isNotEmpty() && !syncStarted
     val syncComplete = images.isNotEmpty() && boundaries.size == images.size - 1
 
     val savePicker = rememberLauncherForActivityResult(
@@ -376,6 +389,7 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                     TextButton(
                         onClick = {
                             resetSync()
+                            sentences = emptyList()
                             player?.release()
                             player = null
                             audio = null
@@ -388,7 +402,99 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
             if (audio != null && countMatches && images.size > 1) {
                 item {
                     Step("5. المزامنة (اختيارية: بدونها تبقى مدد صور القالب)")
-                    Text("أ) من الوقفات — أقل وقفة: ${String.format(Locale.US, "%.1f", minPause)} ثانية")
+                    Text("أ) جملة بجملة — الأدق: أنت تحدد صور كل جملة", fontWeight = FontWeight.Bold)
+                    if (sentences.isEmpty()) {
+                        Text("أقل وقفة بين جملتين: ${String.format(Locale.US, "%.1f", sentencePause)} ثانية")
+                        Slider(sentencePause, { sentencePause = it }, valueRange = 0.2f..1.5f, enabled = !busy)
+                        Button(
+                            onClick = {
+                                val source = audio ?: return@Button
+                                resetSync()
+                                busy = true
+                                progress = 0f
+                                status = "جارٍ تقسيم الصوت إلى جمل…"
+                                scope.launch {
+                                    try {
+                                        val found = withContext(Dispatchers.Default) {
+                                            SyncLogic.findSilences(
+                                                AudioLevels.read(context, source), AudioLevels.WINDOW_MS,
+                                                (sentencePause * 1000).toLong()
+                                            )
+                                        }
+                                        sentences = SyncLogic.sentenceStarts(found, duration)
+                                        status = "قُسم الصوت إلى ${sentences.size} جملة."
+                                    } catch (e: Exception) {
+                                        status = "تعذر التحليل: ${e.message}"
+                                    }
+                                    busy = false
+                                }
+                            },
+                            enabled = !busy
+                        ) { Text("تقسيم الصوت إلى جمل") }
+                    } else {
+                        SentenceSync(
+                            images = images,
+                            starts = sentences,
+                            counts = counts,
+                            durationMs = duration,
+                            playing = playing,
+                            enabled = !busy,
+                            onPlay = { from, to ->
+                                play(from)
+                                stopAt = to
+                            },
+                            onPause = { pause() },
+                            onSplit = {
+                                val now = player?.currentPosition?.toLong() ?: 0L
+                                val index = counts.size
+                                val end = sentences.getOrNull(index + 1) ?: duration
+                                if (now > sentences[index] && now < end) {
+                                    val changed = SyncLogic.splitSentence(sentences, now, duration)
+                                    if (changed != sentences) {
+                                        sentences = changed
+                                        pause()
+                                    }
+                                }
+                            },
+                            onMergeNext = {
+                                sentences = sentences.filterIndexed { i, _ -> i != counts.size + 1 }
+                            },
+                            onAssign = { count ->
+                                pause()
+                                val next = counts + count
+                                val length = (sentences.getOrNull(counts.size + 1) ?: duration) - sentences[counts.size]
+                                if (count > 0 && length / count < SyncLogic.MIN_IMAGE_MS) {
+                                    status = "الجملة أقصر من أن تتسع لـ $count صور."
+                                } else if (next.sum() == images.size || next.size == sentences.size) {
+                                    try {
+                                        boundaries = SyncLogic.boundariesFromSentences(
+                                            sentences, next, images.size, duration
+                                        )
+                                        counts = next
+                                        status = "اكتملت المزامنة. راجعها ثم صدّر."
+                                    } catch (e: Exception) {
+                                        status = e.message ?: "تعذرت المزامنة."
+                                    }
+                                } else {
+                                    counts = next
+                                    val from = sentences[next.size]
+                                    play(from)
+                                    stopAt = sentences.getOrNull(next.size + 1) ?: duration
+                                }
+                            },
+                            onUndo = {
+                                pause()
+                                boundaries = emptyList()
+                                counts = counts.dropLast(1)
+                            },
+                            onRestart = {
+                                resetSync()
+                                sentences = emptyList()
+                            }
+                        )
+                    }
+
+                    Text("ب) من الوقفات تلقائياً — أقل وقفة: ${String.format(Locale.US, "%.1f", minPause)} ثانية")
                     Slider(minPause, { minPause = it }, valueRange = 0.4f..3f, enabled = !busy)
                     Button(
                         onClick = {
@@ -417,7 +523,7 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                         enabled = !busy
                     ) { Text("كشف الوقفات") }
 
-                    Text("ب) بالنقر أثناء الاستماع — ${formatTime(position)} / ${formatTime(duration)}")
+                    Text("ج) بالنقر أثناء الاستماع — ${formatTime(position)} / ${formatTime(duration)}")
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(1f, 1.25f, 1.5f).forEach { value ->
                             FilterChip(
@@ -484,6 +590,7 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                 Step("6. التصدير")
                 val blocker = when {
                     images.isEmpty() -> "اختر صور الحلقة أولاً."
+                    assigning -> "أكمل توزيع الصور على الجمل أو اضغط «إعادة التقسيم»."
                     syncStarted && !syncComplete -> "أكمل المزامنة أو اضغط «إلغاء المزامنة»."
                     else -> null
                 }
@@ -495,7 +602,7 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                 }
                 Button(
                     onClick = { savePicker.launch(templateName.removeSuffix(".kine") + "_NEW.kine") },
-                    enabled = !busy && countMatches && (!syncStarted || syncComplete),
+                    enabled = !busy && countMatches && !assigning && (!syncStarted || syncComplete),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("تصدير المشروع الجديد") }
             }
