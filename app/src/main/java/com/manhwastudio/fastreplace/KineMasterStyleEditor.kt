@@ -183,7 +183,7 @@ object KineMasterStyleEditor {
         // KineMaster stores layers in order of start time; ties keep the template's order.
         val ordered = (others + images).sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
         return Result(
-            project = replaceLayers(project, ordered),
+            project = replaceLayers(project, ordered, end - templateEnd),
             images = planned.filter { it.newIndex != null }.associate { it.entry to it.newIndex!! },
             addedEntries = planned.withIndex()
                 .filter { (_, p) -> p.newIndex != null && startSlot + p.newIndex >= slots.size }
@@ -296,13 +296,43 @@ object KineMasterStyleEditor {
         return if (width > 0 && height > 0) Size(width.toInt(), height.toInt()) else null
     }
 
-    private fun replaceLayers(project: ByteArray, layers: List<ByteArray>): ByteArray {
+    /**
+     * The main track (field 1, for example the white background) has no start times: its clips
+     * follow each other, so the video length changes by resizing them from the last one backwards.
+     * Returns the new bytes per field index; null means the clip is removed.
+     */
+    private fun resizeMainTrack(fields: List<Field>, deltaMs: Long): Map<Int, ByteArray?> {
+        val changes = mutableMapOf<Int, ByteArray?>()
+        var remaining = deltaMs
+        for (index in fields.indices.reversed()) {
+            if (remaining == 0L) break
+            val field = fields[index]
+            if (field.number != 1 || field.wire != 2) continue
+            val data = child(field.payload, 4) ?: continue
+            val duration = varint(data, 161) ?: varint(data, 135) ?: continue
+            val resized = duration + remaining
+            if (resized > 0) {
+                changes[index] = edit(field.payload, 4) { setVarint(setVarint(it, 135, resized), 161, resized) }
+                remaining = 0L
+            } else {
+                changes[index] = null
+                remaining = resized
+            }
+        }
+        return changes
+    }
+
+    private fun replaceLayers(project: ByteArray, layers: List<ByteArray>, deltaMs: Long): ByteArray {
         val timeline = ByteArrayOutputStream()
         var written = false
-        parse(timeline(project)).forEach { field ->
+        val fields = parse(timeline(project))
+        val mainTrack = resizeMainTrack(fields, deltaMs)
+        fields.forEachIndexed { index, field ->
             if (field.number == 2 && field.wire == 2) {
                 if (!written) layers.forEach { timeline.write(lengthField(2, it)) }
                 written = true
+            } else if (index in mainTrack) {
+                mainTrack[index]?.let { timeline.write(lengthField(1, it)) }
             } else timeline.write(field.raw)
         }
         val out = ByteArrayOutputStream()

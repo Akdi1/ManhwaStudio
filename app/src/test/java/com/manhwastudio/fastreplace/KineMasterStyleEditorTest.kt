@@ -71,6 +71,26 @@ class KineMasterStyleEditorTest {
         assertEquals(7_000L to 9_000L, actual["contents/d.jpg"])
     }
 
+    @Test
+    fun mainTrackBackgroundFollowsTheNewVideoLength() {
+        val withBackground = project(background(8_000), image("contents/a.jpg", 0, 4_000, 300f),
+            image("contents/b.jpg", 4_000, 8_000, 300f))
+
+        val longer = KineMasterStyleEditor.build(withBackground, 0, 3).project
+        val shorter = KineMasterStyleEditor.build(withBackground, 0, 1).project
+
+        assertEquals(true, contains(longer, background(12_000)))
+        assertEquals(true, contains(shorter, background(4_000)))
+    }
+
+    private fun background(duration: Long): ByteArray {
+        val data = message(varintField(135, duration), varintField(161, duration))
+        return message(varintField(3, 1), lengthField(4, data))
+    }
+
+    private fun contains(bytes: ByteArray, part: ByteArray) =
+        (0..bytes.size - part.size).any { start -> part.indices.all { bytes[start + it] == part[it] } }
+
     private fun image(entry: String, start: Long, end: Long, x: Float): ByteArray {
         val keyframe = message(floatField(103, x), floatField(104, 360f))
         val timing = message(varintField(100, start), varintField(101, end), lengthField(108, keyframe))
@@ -80,7 +100,7 @@ class KineMasterStyleEditorTest {
     }
 
     private fun project(vararg layers: ByteArray): ByteArray {
-        val timeline = message(*layers.map { lengthField(2, it) }.toTypedArray())
+        val timeline = message(*layers.map { lengthField(if (it[0] == 0x18.toByte()) 1 else 2, it) }.toTypedArray())
         val size = ByteArray(4) { ((timeline.size ushr (24 - 8 * it)) and 255).toByte() }
         return message(
             byteArrayOf(0xF3.toByte(), 0x4B, 0x4D, 0xEA.toByte(), 0, 0, 0, 0),
