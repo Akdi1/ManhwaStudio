@@ -91,6 +91,7 @@ class KineMasterAudioLayerEditorTest {
         assertEquals("Only one narration layer should remain", 1, audioLayers.size)
         assertEquals("One previous audio layer should be reported as removed", 1, edited.removedAudioLayers)
         assertEquals("contents/1001.mp3", edited.assetEntry)
+        assertTrue("A shared asset still referenced by the retained layer must not be removed", edited.removedAudioAssets.isEmpty())
         assertEquals(1_500L, audioLayers.single().timelineStartMs)
         assertEquals(11_500L, audioLayers.single().timelineEndMs)
     }
@@ -116,6 +117,22 @@ class KineMasterAudioLayerEditorTest {
         assertEquals("contents/1001.mp3", edited.assetEntry)
         assertEquals(2_000L, audioLayers.single().timelineStartMs)
         assertEquals(32_000L, audioLayers.single().timelineEndMs)
+    }
+
+    @Test
+    fun reportsOnlySupersededAudioAssetsThatAreNoLongerReferenced() {
+        val firstLayer = audioLayerHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val secondHex = audioLayerHex.replace("313030312e6d7033", "313030322e6d7033")
+        val secondLayer = secondHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val timeline = byteArrayOf(0x12) + encodeVarint(firstLayer.size.toLong()) + firstLayer +
+            byteArrayOf(0x12) + encodeVarint(secondLayer.size.toLong()) + secondLayer
+
+        val edited = KineMasterAudioLayerEditor.retimeExistingAudio(
+            projectWithTimelineBytes(timeline), 1_000L, 20_000L
+        )
+
+        assertEquals("contents/1001.mp3", edited.assetEntry)
+        assertEquals(setOf("contents/1002.mp3"), edited.removedAudioAssets)
     }
 
     @Test
