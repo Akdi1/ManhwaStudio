@@ -1,5 +1,16 @@
 # بوابة اعتماد الإصدار النهائي — ManhwaStudio
 
+
+## حالة التحقق الآلي الأخيرة — 2026-12-29
+
+- آخر commit تم التحقق منه بنجاح: `19656e73026f84a6d1ddd6d1e678a1d3e0daeb1c`.
+- GitHub Actions run: [52417308468](https://github.com/Akdi1/ManhwaStudio/actions/runs/52417308468).
+- نتيجة `testDebugUnitTest`: نجاح.
+- نتيجة `assembleDebug`: نجاح.
+- تم رفع artifact باسم `ManhwaStudio-debug` وحجمه 20,430,194 بايت.
+- هذا إثبات لاجتياز البناء والاختبارات الآلية فقط، وليس إثبات تشغيل ملف `.kine` داخل KineMaster.
+
+
 هذه القائمة تمنع وصف أي APK بأنه إصدار نهائي قبل اختبار ملفات KineMaster فعلياً. نجاح البناء الآلي وحده لا يكفي.
 
 ## 1. فحوص GitHub الآلية
