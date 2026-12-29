@@ -1204,6 +1204,7 @@ object ProjectEngine {
 
                 val projectBytesToWrite = retimedAudio?.projectBytes ?: cleanedProject?.projectBytes
                 val narrationAssetEntry = retimedAudio?.assetEntry
+                val removedAudioAssets = retimedAudio?.removedAudioAssets.orEmpty()
                 removedAudioLayers = retimedAudio?.removedAudioLayers ?: cleanedProject?.removedAudioLayers ?: 0
                 val silentVideos = mutableMapOf<String, File>()
                 if (removeOldAudio) {
@@ -1235,7 +1236,10 @@ object ProjectEngine {
                         out.setLevel(Deflater.BEST_SPEED)
                         val entries = zip.entries().asSequence().toList()
                         fun estimatedSize(entry: java.util.zip.ZipEntry): Long {
-                            if (removeOldAudio && (cleanedProject != null && KineMasterAudioCleaner.isRemovedAudioAsset(entry.name, cleanedProject.removedAudioAssets))) return 0L
+                            if (removeOldAudio && (
+                                    KineMasterAudioCleaner.isRemovedAudioAsset(entry.name, removedAudioAssets) ||
+                                        (cleanedProject != null && KineMasterAudioCleaner.isRemovedAudioAsset(entry.name, cleanedProject.removedAudioAssets))
+                                    )) return 0L
                             if (narrationAssetEntry != null && entry.name == narrationAssetEntry) {
                                 return try {
                                     resolver.openAssetFileDescriptor(narrationUri!!, "r")?.use { it.length }
@@ -1271,7 +1275,10 @@ object ProjectEngine {
                         }
 
                         for (entry in entries) {
-                            if (removeOldAudio && (cleanedProject != null && KineMasterAudioCleaner.isRemovedAudioAsset(entry.name, cleanedProject.removedAudioAssets))) continue
+                            if (removeOldAudio && (
+                                    KineMasterAudioCleaner.isRemovedAudioAsset(entry.name, removedAudioAssets) ||
+                                        (cleanedProject != null && KineMasterAudioCleaner.isRemovedAudioAsset(entry.name, cleanedProject.removedAudioAssets))
+                                    )) continue
 
                             val replacementUri = map[entry.name]
                                 ?: if (narrationAssetEntry != null && entry.name == narrationAssetEntry) narrationUri else null
