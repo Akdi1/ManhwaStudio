@@ -159,10 +159,7 @@ class KineMasterAudioLayerEditorTest {
 
     @Test
     fun reusesEarliestAudioLayerWhenSavedLayersHaveDifferentStartTimes() {
-        val firstHex = audioLayerHex
-        val secondHex = audioLayerHex.replace("313030312e6d7033", "313030322e6d7033")
-        val firstLayer = firstHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-        val secondLayer = secondHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val firstLayer = audioLayerHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
         // Put the later-starting layer first in TLIN to prove selection is timeline-based,
         // not simply the first serialized audio record.
