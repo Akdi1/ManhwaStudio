@@ -80,7 +80,6 @@ class AiProviderFallbackCoordinatorTest {
 
         assertEquals(listOf(AiProvider.GEMINI), attempted)
     }
-}
 
     @Test
     fun refusesToCallAnyProviderWhenUserHasNotConsented() = runBlocking {
@@ -123,3 +122,4 @@ class AiProviderFallbackCoordinatorTest {
             (failure as? AiProviderRequestException)?.kind)
         assertEquals(listOf(AiProvider.GEMINI), attempted)
     }
+}
