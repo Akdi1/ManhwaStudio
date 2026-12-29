@@ -14,7 +14,7 @@
 ## المسارات
 
 - `GET /health` — فحص الخدمة دون إرسال بيانات.
-- `POST /v1/transcribe/gemini` و`POST /v1/analyze/gemini` — متوقفان افتراضياً.
+- `POST /v1/align/gemini` و`POST /v1/transcribe/gemini` و`POST /v1/analyze/gemini` — متوقفة افتراضياً.
 - مسارات OpenAI وClaude ترجع `403 PAID_PROVIDER_DISABLED` دائماً في هذا الإصدار.
 
 كل مسارات POST تتطلب:
@@ -48,6 +48,13 @@ GEMINI_API_KEY
 - `CLOUDFLARE_ACCOUNT_ID`
 
 أنشئ Cloudflare API Token بصلاحية تعديل Workers Scripts للحساب المطلوب فقط. مفاتيح Gemini وOpenAI وClaude لا توضع في GitHub. استخدم Actions → Deploy ManhwaStudio AI Worker للنشر اليدوي. النشر لا يفعّل طلبات الذكاء الاصطناعي؛ تظل معطلة.
+
+## حدود الطلبات والذاكرة
+
+- الحد الأقصى لجسم طلب Worker هو 40 MiB؛ يجري استهلاك تدفق الطلب على دفعات ويتوقف عند تجاوز الحد بدلاً من مواصلة قراءته كاملاً.
+- هذا التغيير لا يحول مسار الصوت الحالي إلى رفع ملفات متدفق إلى Gemini؛ مسار Android الحالي ما زال يقرأ التسجيل محلياً ويحوّله إلى Base64 داخل JSON.
+- حد التسجيل في Android ما زال 25 MiB، وحد Base64 الصوتي في Worker ما زال 34 MiB تقريباً. لا ترفع هذه الحدود قبل اكتمال مسار Gemini Files API واختبار الرفع والتنظيف والانقطاع.
+- حدود 40 MiB و34 MiB ليست ضماناً بأن كل طلب قريب من الحد سيعمل ضمن ذاكرة Worker أو حدود Gemini.
 
 ## حدود النسخة
 
