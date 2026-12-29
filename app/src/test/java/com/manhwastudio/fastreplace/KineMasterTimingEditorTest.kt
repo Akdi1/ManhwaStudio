@@ -141,21 +141,6 @@ class KineMasterTimingEditorTest {
         }
     }
 
-    @Test
-    fun removingTrailingImagesEndsTheTimelineAtTheLastKeptImage() {
-        val original = project(
-            image("contents/intro.jpg", 0, 2_000),
-            image("contents/one.jpg", 2_000, 4_000),
-            image("contents/two.jpg", 4_000, 6_000)
-        )
-
-        val edited = KineMasterTimingEditor.removeImageLayers(original, setOf("contents/two.jpg"))
-
-        val actual = KineMasterTimingEditor.inspect(edited)
-        assertEquals(listOf("contents/intro.jpg", "contents/one.jpg"), actual.map { it.entry })
-        assertEquals(4_000L, actual.last().endMs)
-    }
-
     private fun image(entry: String, start: Long, end: Long): ByteArray {
         val timing = message(
             varintField(100, start),

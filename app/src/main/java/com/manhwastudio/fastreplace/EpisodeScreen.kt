@@ -199,7 +199,7 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
     }
 
     val needed = if (refs.isEmpty()) 0 else refs.size - startImage + 1
-    val countMatches = needed > 0 && images.isNotEmpty() && images.size <= needed
+    val countMatches = needed > 0 && images.isNotEmpty()
     val syncStarted = boundaries.isNotEmpty()
     val syncComplete = images.isNotEmpty() && boundaries.size == images.size - 1
 
@@ -215,13 +215,13 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
             scope.launch {
                 try {
                     val narration = audio
-                    val cues = if (narration != null && syncStarted) {
-                        SyncLogic.cues(boundaries, images.size, duration)
+                    val offsets = if (narration != null && syncStarted) {
+                        SyncLogic.cues(boundaries, images.size, duration).map { it.startMs }
                     } else null
                     withContext(Dispatchers.IO) {
                         ProjectEngine.replace(
-                            context, resolver, source, destination, refs.drop(startImage - 1), images,
-                            narration != null || removeAudio, narration, duration, cues
+                            context, resolver, source, destination, startImage - 1, images,
+                            narration != null || removeAudio, narration, duration, offsets
                         ) { progress = it }
                     }
                     status = "اكتمل المشروع. افتحه في KineMaster للمسات الأخيرة."
@@ -286,7 +286,7 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
             }
 
             if (refs.isNotEmpty()) item {
-                Step("2. أول صورة في السرد (المقدمة قبلها تبقى)")
+                Step("2. أول صورة في السرد (المقدمة قبلها تبقى، والشعار لا يُحسب)")
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -484,14 +484,14 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                 Step("6. التصدير")
                 val blocker = when {
                     images.isEmpty() -> "اختر صور الحلقة أولاً."
-                    images.size > needed ->
-                        "صورك أكثر من القالب بـ ${images.size - needed}. تكرار أسلوب القالب غير مدعوم بعد."
                     syncStarted && !syncComplete -> "أكمل المزامنة أو اضغط «إلغاء المزامنة»."
                     else -> null
                 }
                 if (blocker != null) Text(blocker, color = MaterialTheme.colorScheme.error)
                 else if (images.size < needed) {
-                    Text("ستُحذف آخر ${needed - images.size} صورة من القالب لينتهي عند آخر صورة جديدة (تجريبي).")
+                    Text("صورك أقل من القالب: ينتهي الفيديو بعد آخر صورة جديدة.")
+                } else if (images.size > needed) {
+                    Text("صورك أكثر من القالب بـ ${images.size - needed}: يتكرر أسلوب القالب.")
                 }
                 Button(
                     onClick = { savePicker.launch(templateName.removeSuffix(".kine") + "_NEW.kine") },

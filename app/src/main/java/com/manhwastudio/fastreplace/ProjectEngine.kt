@@ -31,6 +31,12 @@ data class PickedImage(
 )
 
 object ProjectEngine {
+    private fun imageSize(resolver: ContentResolver, uri: Uri): KineMasterStyleEditor.Size? = runCatching {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)!!.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        KineMasterStyleEditor.Size(bounds.outWidth, bounds.outHeight).takeIf { it.width > 0 && it.height > 0 }
+    }.getOrNull()
+
     private val imageExt = setOf("jpg", "jpeg", "png", "webp")
     fun scan(
         resolver: ContentResolver,
@@ -59,32 +65,8 @@ object ProjectEngine {
                 it.readBytes()
             }
 
-            val refs = Regex(
-                "kmm://path-rel/contents%2F([A-Za-z0-9%._() \\-]+)"
-            ).findAll(String(bytes, Charsets.ISO_8859_1))
-                .mapNotNull { m ->
-                    val name = try {
-                        "contents/" + URLDecoder.decode(
-                            m.groupValues[1],
-                            "UTF-8"
-                        )
-                    } catch (_: Exception) {
-                        return@mapNotNull null
-                    }
-
-                    if (
-                        name.substringAfterLast('.', "").lowercase() in imageExt
-                    ) name else null
-                }
-                .distinct()
-                .map {
-                    AssetRef(it, it.substringAfterLast('/'))
-                }
-                .toList()
-
-            require(refs.isNotEmpty()) {
-                "لم يتم العثور على صور مرتبطة بالخط الزمني"
-            }
+            val refs = KineMasterStyleEditor.slotEntries(bytes)
+                .map { AssetRef(it, it.substringAfterLast('/')) }
 
             refs.forEach { ref ->
                 val imageEntry = zip.getEntry(ref.entry)
@@ -96,15 +78,7 @@ object ProjectEngine {
                 }
             }
 
-            // Match the selectable asset list to actual timeline order, not protobuf byte order.
-            val timelineOrder = KineMasterTimingEditor.inspect(bytes)
-                .withIndex()
-                .associate { it.value.entry to it.index }
-            val orderedRefs = refs.sortedBy { timelineOrder[it.entry] ?: Int.MAX_VALUE }
-            require(orderedRefs.all { it.entry in timelineOrder }) {
-                "تعذر ربط بعض الصور بمواضعها داخل الخط الزمني."
-            }
-            return orderedRefs to bytes
+            return refs to bytes
         }
         } finally {
             tmp.delete()
@@ -116,18 +90,15 @@ object ProjectEngine {
         resolver: ContentResolver,
         source: Uri,
         destination: Uri,
-        allTargets: List<AssetRef>,
+        startSlot: Int,
         replacements: List<PickedImage>,
         removeOldAudio: Boolean,
         narrationUri: Uri? = null,
         narrationDurationMs: Long = 0L,
-        semanticCues: List<TimelineCue>? = null,
+        offsetsMs: List<Long>? = null,
         onProgress: (Float) -> Unit = {}
     ): Int {
-        require(replacements.isNotEmpty() && replacements.size <= allTargets.size)
-        // With fewer new images, the remaining template images are removed so the video ends earlier.
-        val targets = allTargets.take(replacements.size)
-        val droppedEntries = allTargets.drop(replacements.size).map { it.entry }.toSet()
+        require(replacements.isNotEmpty()) { "اختر الصور الجديدة أولاً." }
 
         val temp = File.createTempFile("km_replace", ".kine")
         val exportTemp = File.createTempFile("km_export_verified", ".kine", context.cacheDir)
@@ -140,10 +111,6 @@ object ProjectEngine {
                 }
             }
 
-            val map = targets.mapIndexed { i, ref ->
-                ref.entry to replacements[i].uri
-            }.toMap()
-
             var removedAudioLayers = 0
             var retimedAudioForVerification: KineMasterAudioLayerEditor.Result? = null
             ZipFile(temp).use { zip ->
@@ -155,41 +122,21 @@ object ProjectEngine {
                 val projectEntry = projectEntries.single()
 
                 val templateBytes = zip.getInputStream(projectEntry).use { it.readBytes() }
-                val originalProjectBytes = if (droppedEntries.isEmpty()) templateBytes
-                    else KineMasterTimingEditor.removeImageLayers(templateBytes, droppedEntries)
+                val plan = KineMasterStyleEditor.build(
+                    project = templateBytes,
+                    startSlot = startSlot,
+                    count = replacements.size,
+                    offsetsMs = offsetsMs,
+                    blockDurationMs = narrationDurationMs,
+                    sizes = replacements.map { imageSize(resolver, it.uri) },
+                    extensions = replacements.map { it.name.substringAfterLast('.', "").lowercase() }
+                )
+                val map = plan.images.mapValues { replacements[it.value].uri }
+                val originalProjectBytes = plan.project
                 val retimedAudio = if (narrationUri != null) {
-                    require(removeOldAudio) {
-                        "فعّل حذف صوت القالب القديم قبل إضافة تسجيل الحلقة."
-                    }
-                    require(targets.isNotEmpty()) { "اختر الصور الجديدة أولاً." }
-                    // The archive's asset-reference order is not guaranteed to match timeline order.
-                    // Anchor narration to the earliest timeline image among the selected replacement targets.
-                    val targetEntries = targets.map { it.entry }.toSet()
-                    val originalTimings = KineMasterTimingEditor.inspect(originalProjectBytes)
-                    val firstImage = originalTimings
-                        .filter { it.entry in targetEntries }
-                        .minByOrNull { it.startMs }
-                        ?: error("تعذر تحديد بداية أول صورة مستبدلة داخل القالب.")
-                    val firstImageIndex = originalTimings.indexOfFirst { it.entry == firstImage.entry }
-                    require(firstImageIndex >= 0) { "تعذر تحديد موضع أول صورة في الخط الزمني." }
-                    val expectedTargetEntries = originalTimings.drop(firstImageIndex).map { it.entry }.toSet()
-                    require(expectedTargetEntries == targetEntries) {
-                        "الصور المختارة لا تطابق كل طبقات الصور المتبقية من صورة البداية؛ أعد فحص القالب والصور."
-                    }
-                    val cueEditedProject = if (semanticCues != null) {
-                        require(semanticCues.size == targets.size) {
-                            "عدد توقيتات التحليل الدلالي لا يطابق عدد الصور المستبدلة."
-                        }
-                        TimelineValidator.validate(semanticCues, targets.size, narrationDurationMs)
-                        KineMasterTimingEditor.applyCues(
-                            originalProjectBytes,
-                            semanticCues,
-                            firstImage.startMs,
-                            firstImageIndex
-                        )
-                    } else originalProjectBytes
+                    require(removeOldAudio) { "فعّل حذف صوت القالب القديم قبل إضافة تسجيل الحلقة." }
                     val edited = KineMasterAudioLayerEditor.retimeExistingAudio(
-                        cueEditedProject, firstImage.startMs, narrationDurationMs
+                        originalProjectBytes, plan.firstStartMs, narrationDurationMs
                     )
                     require(zip.getEntry(edited.assetEntry) != null) {
                         "ملف الصوت المرجعي غير موجود داخل القالب: ${edited.assetEntry}"
@@ -208,7 +155,7 @@ object ProjectEngine {
                 } else null
 
                 val projectBytesToWrite = retimedAudio?.projectBytes ?: cleanedProject?.projectBytes
-                    ?: originalProjectBytes.takeIf { droppedEntries.isNotEmpty() }
+                    ?: originalProjectBytes
                 val narrationAssetEntry = retimedAudio?.assetEntry
                 val removedAudioAssets = retimedAudio?.removedAudioAssets.orEmpty()
                 removedAudioLayers = retimedAudio?.removedAudioLayers ?: cleanedProject?.removedAudioLayers ?: 0
@@ -325,6 +272,11 @@ object ProjectEngine {
 
                             out.closeEntry()
                         }
+                        for (name in plan.addedEntries) {
+                            out.putNextEntry(ZipEntry(name))
+                            copyTracked(resolver.openInputStream(map.getValue(name)) ?: error("تعذر قراءة الصورة الجديدة."))
+                            out.closeEntry()
+                        }
                         onProgress(0.99f)
                     }
                 }
@@ -361,27 +313,6 @@ object ProjectEngine {
                     ) { "فشل التحقق من مسار الصوت الجديد." }
                     require(verified.getEntry(verifiedAudio.assetEntry) != null) {
                         "ملف الصوت الجديد غير موجود داخل الحزمة."
-                    }
-                    if (semanticCues != null) {
-                        val verifiedImages = KineMasterTimingEditor.inspect(
-                            verified.getInputStream(projectEntries.single()).use { it.readBytes() }
-                        )
-                        val firstTargetEntry = targets.firstOrNull()?.entry
-                            ?: error("لا توجد صورة بداية للتحقق من التوقيتات.")
-                        val firstIndex = verifiedImages.indexOfFirst { it.entry == firstTargetEntry }
-                        require(firstIndex >= 0) { "اختفت صورة البداية بعد التصدير." }
-                        val actualCueImages = verifiedImages.drop(firstIndex)
-                        require(actualCueImages.size == semanticCues.size) {
-                            "عدد صور الحلقة الناتجة لا يطابق التوقيتات الدلالية."
-                        }
-                        val anchorMs = actualCueImages.first().startMs
-                        semanticCues.forEachIndexed { index, cue ->
-                            val actual = actualCueImages[index]
-                            require(
-                                actual.startMs == anchorMs + cue.startMs &&
-                                    actual.endMs == anchorMs + cue.endMs
-                            ) { "فشل التحقق من توقيت الصورة ${index + 1} بعد التصدير." }
-                        }
                     }
                 } else if (removeOldAudio) {
                     require(inventory.audioLayers == 0) {
