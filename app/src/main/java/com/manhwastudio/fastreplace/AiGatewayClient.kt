@@ -166,8 +166,8 @@ class AiTimelineProcessor(
     ): TimelineAnalysis {
         require(durationMs > 0) { "مدة التسجيل غير صالحة" }
         require(imageUris.isNotEmpty()) { "اختر صورة واحدة على الأقل" }
-        require(consented.any { it == AiProvider.GEMINI || it == AiProvider.CHATGPT }) {
-            "يجب السماح لـ Gemini أو ChatGPT بتفريغ التسجيل؛ Claude لا يستقبل الصوت الخام في هذا المسار."
+        require(AiProvider.GEMINI in consented) {
+            "في وضع 0 درهم، بوابة Worker الحالية تدعم Gemini فقط. وافق على Gemini قبل إرسال التسجيل للتحليل."
         }
 
         onProgress(AiTimelineProgress("قراءة التسجيل الصوتي محلياً…", 0, imageUris.size + 1))
@@ -218,13 +218,17 @@ class AiTimelineProcessor(
                 payload
             }
         } else {
-            val transcriptionProviders = consented.intersect(setOf(AiProvider.GEMINI, AiProvider.CHATGPT))
+            // The current zero-budget Worker exposes Gemini only. Do not try disabled
+            // OpenAI/Claude routes: their 403 responses are authorization failures, not
+            // quota failures, and cannot be recovered by provider fallback.
             coordinator.execute(
-                consentedProviders = transcriptionProviders,
-                preferredProvider = preferred
-            ) { provider ->
-                val route = if (provider == AiProvider.GEMINI) "/v1/transcribe/gemini" else "/v1/transcribe/openai"
-                val result = client.post(route, JSONObject().put("audio", audioJson).put("durationMs", durationMs))
+                consentedProviders = setOf(AiProvider.GEMINI),
+                preferredProvider = AiProvider.GEMINI
+            ) { _ ->
+                val result = client.post(
+                    "/v1/transcribe/gemini",
+                    JSONObject().put("audio", audioJson).put("durationMs", durationMs)
+                )
                 parseTranscript(result).also { payload ->
                     if (payload.text.isBlank()) throw AiProviderRequestException(
                         AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
@@ -254,16 +258,13 @@ class AiTimelineProcessor(
                 .put("imageOffset", indices.first())
                 .put("totalImages", imageUris.size)
                 .put("images", imageArray)
+            // Keep the client aligned with the server's actual free-tier capability.
+            // ChatGPT and Claude API routes are deliberately disabled in the Worker.
             val execution = coordinator.execute(
-                consentedProviders = consented,
-                preferredProvider = preferred
-            ) { provider ->
-                val route = when (provider) {
-                    AiProvider.GEMINI -> "/v1/analyze/gemini"
-                    AiProvider.CHATGPT -> "/v1/analyze/openai"
-                    AiProvider.CLAUDE -> "/v1/analyze/claude"
-                }
-                val response = client.post(route, body)
+                consentedProviders = setOf(AiProvider.GEMINI),
+                preferredProvider = AiProvider.GEMINI
+            ) { _ ->
+                val response = client.post("/v1/analyze/gemini", body)
                 parseCues(response.optString("output"), indices).also { parsed ->
                     if (parsed.size != indices.size) throw AiProviderRequestException(
                         AiProviderFailureKind.TEMPORARILY_UNAVAILABLE,
