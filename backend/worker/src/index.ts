@@ -179,7 +179,7 @@ async function geminiTranscribe(body: JsonBody, env: Env): Promise<Response> {
     const transcript = typeof parsed.transcript === "string" ? parsed.transcript.trim() : "";
     const segments = Array.isArray(parsed.segments) ? parsed.segments : [];
     const normalizeForCoverage = (value: string) =>
-      value.normalize("NFC").replace(/[\\s\\p{P}\\p{M}\\u0640]/gu, "");
+      value.normalize("NFC").replace(/[\s\p{P}\p{M}\u0640]/gu, "");
     let previousEnd = 0;
     const validSegments = segments.length > 0 && segments.every((segment: any) => {
       const valid = Number.isFinite(segment.startMs) && Number.isFinite(segment.endMs) &&
