@@ -12,6 +12,8 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +23,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +59,9 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
     var picked by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
     var images by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
     var startImage by remember { mutableIntStateOf(1) }
+    var selected by remember { mutableStateOf<Int?>(null) }
+    // The last removed image and its position, for one-step undo.
+    var removed by remember { mutableStateOf<Pair<Int, PickedImage>?>(null) }
 
     var audio by remember { mutableStateOf<Uri?>(null) }
     var audioName by remember { mutableStateOf("") }
@@ -136,8 +142,32 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
     }
 
     fun setImages(list: List<PickedImage>) {
-        if (list.map { it.uri } != images.map { it.uri }) resetSync()
+        // Changes after the synced images do not affect the timing, so keep it.
+        val synced = if (boundaries.isNotEmpty() || counts.isNotEmpty()) boundaries.size + 1 else 0
+        if (list.take(synced).map { it.uri } != images.take(synced).map { it.uri }) resetSync()
         images = list
+        selected = null
+    }
+
+    fun moveImage(from: Int, to: Int) {
+        if (from !in images.indices || to !in images.indices) return
+        setImages(images.toMutableList().also { it.add(to, it.removeAt(from)) })
+    }
+
+    fun removeImage(index: Int) {
+        val image = images[index]
+        removed = index to image
+        picked = picked - image
+        setImages(images.filterIndexed { i, _ -> i != index })
+        status = "حُذفت: ${image.name}"
+    }
+
+    fun restoreImage() {
+        val (index, image) = removed ?: return
+        removed = null
+        picked = picked + image
+        setImages(images.toMutableList().also { it.add(index.coerceAtMost(it.size), image) })
+        status = "أُعيدت: ${image.name}"
     }
 
     fun openTemplate(uri: Uri, name: String) {
@@ -178,6 +208,7 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
         if (uris.isNotEmpty()) scope.launch {
             val loaded = withContext(Dispatchers.IO) { uris.map { readImage(resolver, it) } }
             picked = loaded
+            removed = null
             setImages(loaded)
         }
     }
@@ -282,6 +313,17 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (busy && progress > 0f && progress < 1f) Text("${(progress * 100).toInt()}%")
                     Text(status)
+                    selected?.let { from ->
+                        Text("الصورة ${from + 1} محددة: اضغط المكان الذي تريد نقلها إليه.")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton(onClick = { moveImage(from, 0) }) { Text("إلى الأول") }
+                            TextButton(onClick = { moveImage(from, images.lastIndex) }) { Text("إلى الآخر") }
+                            TextButton(onClick = { selected = null }) { Text("إلغاء") }
+                        }
+                    }
+                    if (removed != null && selected == null) {
+                        TextButton(onClick = { restoreImage() }, enabled = !busy) { Text("تراجع عن الحذف") }
+                    }
                 }
             }
         }
@@ -376,7 +418,22 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
             }
 
             if (refs.isNotEmpty()) itemsIndexed(images) { index, image ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(
+                            if (selected == index) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                        )
+                        .clickable(enabled = !busy) {
+                            val from = selected
+                            when (from) {
+                                null -> selected = index
+                                index -> selected = null
+                                else -> moveImage(from, index)
+                            }
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     AsyncImage(image.uri, null, Modifier.size(52.dp), contentScale = ContentScale.Crop)
                     Text("${index + 1}. ${image.name}", Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1)
                     TextButton(
@@ -387,6 +444,9 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                         onClick = { setImages(images.toMutableList().also { Collections.swap(it, index, index + 1) }) },
                         enabled = !busy && index < images.lastIndex
                     ) { Text("▼") }
+                    TextButton(onClick = { removeImage(index) }, enabled = !busy) {
+                        Text("✕", color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
 
