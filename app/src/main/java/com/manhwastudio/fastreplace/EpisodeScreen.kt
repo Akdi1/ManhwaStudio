@@ -115,6 +115,26 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
         counts = emptyList()
     }
 
+    /** Recomputes the timing from the sentence assignment; later sentences are not used yet. */
+    fun applyCounts(next: List<Int>): Boolean = try {
+        boundaries = if (next.isEmpty()) emptyList() else SyncLogic.boundariesFromSentences(
+            sentences, next, next.sum(), sentences.getOrNull(next.size) ?: duration
+        )
+        counts = next
+        true
+    } catch (e: Exception) {
+        status = e.message ?: "تعذرت المزامنة."
+        false
+    }
+
+    /** Jumps back while tapping: taps made after the new position are dropped so they can be redone. */
+    fun rewind(ms: Long) {
+        val to = ((player?.currentPosition?.toLong() ?: 0L) - ms).coerceAtLeast(0L)
+        boundaries = boundaries.filter { it < to }
+        counts = emptyList()
+        play(to)
+    }
+
     fun setImages(list: List<PickedImage>) {
         if (list.map { it.uri } != images.map { it.uri }) resetSync()
         images = list
@@ -211,10 +231,10 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
 
     val needed = if (refs.isEmpty()) 0 else refs.size - startImage + 1
     val countMatches = needed > 0 && images.isNotEmpty()
-    // One image has no transition, so an empty boundary list can still be a finished assignment.
     val syncStarted = boundaries.isNotEmpty()
-    val assigning = counts.isNotEmpty() && !syncStarted
-    val syncComplete = images.isNotEmpty() && boundaries.size == images.size - 1
+    // A partial sync exports only the images that have a time.
+    val timed = syncStarted || counts.isNotEmpty()
+    val used = if (timed) minOf(boundaries.size + 1, images.size) else images.size
 
     val savePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -228,12 +248,13 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
             scope.launch {
                 try {
                     val narration = audio
-                    val offsets = if (narration != null && syncStarted) {
-                        SyncLogic.cues(boundaries, images.size, duration).map { it.startMs }
+                    val exported = if (narration != null) images.take(used) else images
+                    val offsets = if (narration != null && timed) {
+                        SyncLogic.cues(boundaries, exported.size, duration).map { it.startMs }
                     } else null
                     withContext(Dispatchers.IO) {
                         ProjectEngine.replace(
-                            context, resolver, source, destination, startImage - 1, images,
+                            context, resolver, source, destination, startImage - 1, exported,
                             narration != null || removeAudio, narration, duration, offsets
                         ) { progress = it }
                     }
@@ -462,30 +483,18 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                             onAssign = { count ->
                                 pause()
                                 val next = counts + count
-                                val length = (sentences.getOrNull(counts.size + 1) ?: duration) - sentences[counts.size]
-                                if (count > 0 && length / count < SyncLogic.MIN_IMAGE_MS) {
-                                    status = "الجملة أقصر من أن تتسع لـ $count صور."
-                                } else if (next.sum() == images.size || next.size == sentences.size) {
-                                    try {
-                                        boundaries = SyncLogic.boundariesFromSentences(
-                                            sentences, next, images.size, duration
-                                        )
-                                        counts = next
+                                if (applyCounts(next)) {
+                                    if (next.sum() == images.size || next.size == sentences.size) {
                                         status = "اكتملت المزامنة. راجعها ثم صدّر."
-                                    } catch (e: Exception) {
-                                        status = e.message ?: "تعذرت المزامنة."
+                                    } else {
+                                        play(sentences[next.size])
+                                        stopAt = sentences.getOrNull(next.size + 1) ?: duration
                                     }
-                                } else {
-                                    counts = next
-                                    val from = sentences[next.size]
-                                    play(from)
-                                    stopAt = sentences.getOrNull(next.size + 1) ?: duration
                                 }
                             },
                             onUndo = {
                                 pause()
-                                boundaries = emptyList()
-                                counts = counts.dropLast(1)
+                                applyCounts(counts.dropLast(1))
                             },
                             onRestart = {
                                 resetSync()
@@ -540,17 +549,22 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                         Button(onClick = { if (playing) pause() else play() }, enabled = !busy) {
                             Text(if (playing) "إيقاف" else "تشغيل")
                         }
-                        OutlinedButton(onClick = { boundaries = emptyList(); play(0L) }, enabled = !busy) {
+                        OutlinedButton(onClick = { resetSync(); play(0L) }, enabled = !busy) {
                             Text("من البداية")
                         }
                         OutlinedButton(
                             onClick = {
                                 val removed = boundaries.lastOrNull() ?: return@OutlinedButton
                                 boundaries = boundaries.dropLast(1)
+                                counts = emptyList()
                                 play(removed - 3000L)
                             },
                             enabled = !busy && boundaries.isNotEmpty()
                         ) { Text("تراجع") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { rewind(5_000) }, enabled = !busy) { Text("رجوع 5 ث") }
+                        OutlinedButton(onClick = { rewind(10_000) }, enabled = !busy) { Text("رجوع 10 ث") }
                     }
                     images.getOrNull(boundaries.size + 1)?.let { next ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -558,6 +572,7 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                             Button(
                                 onClick = {
                                     val now = player?.currentPosition?.toLong() ?: return@Button
+                                    counts = emptyList()
                                     boundaries = SyncLogic.addBoundary(boundaries, now, images.size, duration)
                                 },
                                 modifier = Modifier.weight(1f).height(96.dp),
@@ -588,21 +603,25 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
 
             if (refs.isNotEmpty()) item {
                 Step("6. التصدير")
-                val blocker = when {
-                    images.isEmpty() -> "اختر صور الحلقة أولاً."
-                    assigning -> "أكمل توزيع الصور على الجمل أو اضغط «إعادة التقسيم»."
-                    syncStarted && !syncComplete -> "أكمل المزامنة أو اضغط «إلغاء المزامنة»."
-                    else -> null
-                }
-                if (blocker != null) Text(blocker, color = MaterialTheme.colorScheme.error)
-                else if (images.size < needed) {
-                    Text("صورك أقل من القالب: ينتهي الفيديو بعد آخر صورة جديدة.")
-                } else if (images.size > needed) {
-                    Text("صورك أكثر من القالب بـ ${images.size - needed}: يتكرر أسلوب القالب.")
+                val exporting = if (audio != null) used else images.size
+                if (images.isEmpty()) {
+                    Text("اختر صور الحلقة أولاً.", color = MaterialTheme.colorScheme.error)
+                } else {
+                    if (exporting < images.size) {
+                        Text(
+                            "المزامنة جزئية: ستُصدَّر أول $exporting صورة من ${images.size}، " +
+                                "وتبقى آخرها حتى نهاية التسجيل."
+                        )
+                    }
+                    if (exporting < needed) {
+                        Text("الصور أقل من القالب: ينتهي الفيديو بعد آخر صورة جديدة.")
+                    } else if (exporting > needed) {
+                        Text("الصور أكثر من القالب بـ ${exporting - needed}: يتكرر أسلوب القالب.")
+                    }
                 }
                 Button(
                     onClick = { savePicker.launch(templateName.removeSuffix(".kine") + "_NEW.kine") },
-                    enabled = !busy && countMatches && !assigning && (!syncStarted || syncComplete),
+                    enabled = !busy && countMatches,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("تصدير المشروع الجديد") }
             }

@@ -52,15 +52,14 @@ internal fun SentenceSync(
             OutlinedButton(onClick = onMergeNext, enabled = enabled && !last) { Text("ادمج مع التالية") }
         }
         Text(
-            if (last) "هذه آخر جملة: اضغط آخر صورة لتأخذ كل الصور المتبقية."
+            if (last) "هذه آخر جملة: اضغط آخر صورة تخصها، وما بعدها لا يُصدَّر."
             else "اضغط آخر صورة تخص هذه الجملة (كل ما قبلها من المتبقي يدخل معها)."
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(images.size - assigned) { offset ->
                 val number = assigned + offset
-                val selectable = enabled && (!last || number == images.lastIndex)
                 Column(
-                    Modifier.clickable(enabled = selectable) { onAssign(offset + 1) },
+                    Modifier.clickable(enabled = enabled) { onAssign(offset + 1) },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     AsyncImage(
