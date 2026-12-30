@@ -142,11 +142,16 @@ internal object KineMasterAudioLayerEditor {
                     .mapNotNull { assetEntryFromLayer(it.second) }
                     .toSet() - retainedAssetEntries
 
-                val changedMetadata = rewrite(metadata, mapOf(
+                // 107/108 trim the start and end of the source: they belong to the old recording.
+                val replacements = mutableMapOf(
                     101 to timelineStartMs,
                     102 to timelineEndMs,
                     106 to sourceDurationMs
-                ))
+                )
+                for (trim in listOf(107, 108)) {
+                    if (metaFields.count { it.number == trim && it.wire == 0 } == 1) replacements[trim] = 0L
+                }
+                val changedMetadata = resetEnvelope(rewrite(metadata, replacements), sourceDurationMs)
                 val changedLayer = replaceLengthField(layer, metadataField, changedMetadata)
                 val changedTimelineOut = ByteArrayOutputStream(timeline.size)
                 fields.forEach { field ->
@@ -173,6 +178,37 @@ internal object KineMasterAudioLayerEditor {
         }
         require(timelineSeen && result != null) { "لم يتم العثور على جزء TLIN أو مسار صوت." }
         return result!!.copy(projectBytes = output.toByteArray())
+    }
+
+    /**
+     * Fields 123 (times) and 124 (volumes) form the volume envelope. Keep the first and last
+     * volume and span the new recording, instead of the old one.
+     */
+    private fun resetEnvelope(metadata: ByteArray, durationMs: Long): ByteArray {
+        val fields = parse(metadata)
+        val times = fields.firstOrNull { it.number == 123 && it.wire == 2 } ?: return metadata
+        val volumes = fields.firstOrNull { it.number == 124 && it.wire == 2 } ?: return metadata
+        if (volumes.payloadEnd - volumes.payloadStart < 1) return metadata
+        val packedTimes = ByteArrayOutputStream().also {
+            writeVarint(it, 0L)
+            writeVarint(it, durationMs)
+        }.toByteArray()
+        val ends = byteArrayOf(metadata[volumes.payloadStart], metadata[volumes.payloadEnd - 1])
+        val out = ByteArrayOutputStream(metadata.size + 8)
+        fields.forEach { field ->
+            val payload = when (field) {
+                times -> packedTimes
+                volumes -> ends
+                else -> null
+            }
+            if (payload == null) out.write(metadata, field.start, field.end - field.start)
+            else {
+                writeVarint(out, ((field.number shl 3) or 2).toLong())
+                writeVarint(out, payload.size.toLong())
+                out.write(payload)
+            }
+        }
+        return out.toByteArray()
     }
 
     private fun assetEntryFromLayer(layer: ByteArray): String? {

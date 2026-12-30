@@ -96,6 +96,7 @@ object ProjectEngine {
         narrationUri: Uri? = null,
         narrationDurationMs: Long = 0L,
         offsetsMs: List<Long>? = null,
+        blockDurationMs: Long = narrationDurationMs,
         onProgress: (Float) -> Unit = {}
     ): Int {
         require(replacements.isNotEmpty()) { "اختر الصور الجديدة أولاً." }
@@ -127,7 +128,7 @@ object ProjectEngine {
                     startSlot = startSlot,
                     count = replacements.size,
                     offsetsMs = offsetsMs,
-                    blockDurationMs = narrationDurationMs,
+                    blockDurationMs = blockDurationMs,
                     sizes = replacements.map { imageSize(resolver, it.uri) },
                     extensions = replacements.map { it.name.substringAfterLast('.', "").lowercase() }
                 )

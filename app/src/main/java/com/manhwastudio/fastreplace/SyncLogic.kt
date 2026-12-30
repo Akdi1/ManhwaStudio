@@ -79,6 +79,42 @@ object SyncLogic {
         return imageStarts.drop(1)
     }
 
+    /** How long the video should be: the template's pace, a chosen length, or the recording. */
+    enum class Length { TEMPLATE, CUSTOM, RECORDING }
+
+    /** offsets = null keeps the template rhythm; durationMs is the length of the new part. */
+    data class Plan(val offsets: List<Long>?, val durationMs: Long)
+
+    /**
+     * @param synced appearance times of the images that were synced with the recording (starting at 0),
+     * or empty when nothing was synced. Images after them are placed once the recording ends.
+     */
+    fun plan(synced: List<Long>, imageCount: Int, recordingMs: Long, length: Length, customMs: Long): Plan {
+        val rest = imageCount - synced.size
+        return when (length) {
+            Length.TEMPLATE ->
+                if (synced.isEmpty()) Plan(null, recordingMs) else Plan(synced, recordingMs)
+            Length.RECORDING -> {
+                require(recordingMs > 0) { "لا يوجد تسجيل." }
+                if (synced.isEmpty()) spread(synced, 0L, recordingMs, imageCount)
+                else Plan(synced, recordingMs)
+            }
+            Length.CUSTOM -> {
+                require(customMs > 0) { "اكتب مدة الفيديو بالدقائق." }
+                require(customMs >= recordingMs) { "مدة الفيديو أقصر من التسجيل." }
+                if (synced.isEmpty()) spread(synced, 0L, customMs, imageCount)
+                else if (rest == 0) Plan(synced, customMs)
+                else spread(synced, recordingMs, customMs, rest)
+            }
+        }
+    }
+
+    private fun spread(before: List<Long>, from: Long, to: Long, count: Int): Plan {
+        val each = (to - from) / count
+        require(each >= MIN_IMAGE_MS) { "المدة لا تكفي لعرض $count صورة." }
+        return Plan(before + (0 until count).map { from + each * it }, to)
+    }
+
     /** Adds a tapped boundary; returns the list unchanged when the tap is too close to the previous one. */
     fun addBoundary(boundaries: List<Long>, atMs: Long, imageCount: Int, durationMs: Long): List<Long> {
         val previous = boundaries.lastOrNull() ?: 0L

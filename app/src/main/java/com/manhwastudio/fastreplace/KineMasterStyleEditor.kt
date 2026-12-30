@@ -65,10 +65,17 @@ object KineMasterStyleEditor {
     /** Slot entries in order of appearance. */
     fun slotEntries(project: ByteArray): List<String> = split(layers(project)).first.map { it.entry }
 
+    /** Average time between two images in the template. */
+    fun rhythmMs(project: ByteArray): Long {
+        val slots = split(layers(project)).first
+        return (slots.maxOf { it.end } - slots.minOf { it.start }) / slots.size
+    }
+
     /**
      * @param startSlot first slot to replace; earlier slots are the intro and stay.
      * @param count number of new images; fewer shortens the video, more repeats the style.
-     * @param offsetsMs appearance time of each new image relative to the first, or null to keep the template rhythm.
+     * @param offsetsMs appearance time of the new images relative to the first, or null to keep the template
+     * rhythm. With fewer offsets than images, the rest follow the template rhythm after [blockDurationMs].
      * @param blockDurationMs length of the new part when [offsetsMs] is given (the narration length).
      * @param sizes pixel size of each new image, when known, to keep the on-screen size of the template.
      */
@@ -107,17 +114,23 @@ object KineMasterStyleEditor {
 
         val starts: List<Long>
         val end: Long
+        // The gaps between appearances in the template, repeated when there are more images.
+        val times = slots.drop(startSlot).map { it.start } + templateEnd
+        val gaps = times.zipWithNext { a, b -> b - a }.filter { it > 0 }.ifEmpty { listOf(3_000L) }
         if (offsetsMs != null) {
-            require(offsetsMs.size == count && offsetsMs.first() == 0L) { "توقيتات الصور غير مكتملة." }
+            require(offsetsMs.size in 1..count && offsetsMs.first() == 0L) { "توقيتات الصور غير مكتملة." }
             require(offsetsMs.zipWithNext().all { it.second > it.first } && blockDurationMs > offsetsMs.last()) {
                 "توقيتات الصور غير مرتبة."
             }
-            starts = offsetsMs.map { blockStart + it }
-            end = blockStart + blockDurationMs
+            var after = blockStart + blockDurationMs
+            val list = offsetsMs.map { blockStart + it }.toMutableList()
+            for (i in offsetsMs.size until count) {
+                list += after
+                after += gaps[i % gaps.size]
+            }
+            starts = list
+            end = after
         } else {
-            // Template rhythm: the gaps between appearances, repeated when there are more images.
-            val times = slots.drop(startSlot).map { it.start } + templateEnd
-            val gaps = times.zipWithNext { a, b -> b - a }.filter { it > 0 }.ifEmpty { listOf(3_000L) }
             var time = blockStart
             val list = mutableListOf<Long>()
             for (i in 0 until count) {
@@ -138,6 +151,9 @@ object KineMasterStyleEditor {
         class Planned(val model: Layer, val start: Long, val newIndex: Int?, val entry: String)
 
         val used = all.map { it.entry }.toMutableSet()
+        // KineMaster numbers its elements (9/118 on images); copies need new numbers.
+        var lastId = all.mapNotNull { layer -> layer.data?.let { varint(it, 118) } }
+            .filter { it in 0..1_000_000_000L }.maxOrNull() ?: 0L
         val planned = slots.take(startSlot).map { Planned(it, it.start, null, it.entry) } +
             models.mapIndexed { i, model ->
                 val index = startSlot + i
@@ -158,7 +174,7 @@ object KineMasterStyleEditor {
             var bytes = withTiming(item.model, item.start, itemEnd)
             val index = item.newIndex
             if (index != null) {
-                if (startSlot + index >= slots.size) bytes = asCopy(bytes, item.entry, random)
+                if (startSlot + index >= slots.size) bytes = asCopy(bytes, item.entry, random, ++lastId)
                 val size = sizes.getOrNull(index)
                 if (size != null && canvas != null) bytes = fitImage(bytes, size, canvas)
             }
@@ -216,11 +232,14 @@ object KineMasterStyleEditor {
     }
 
     /** A new layer needs its own identifiers and its own asset. */
-    private fun asCopy(layer: ByteArray, entry: String, random: Random): ByteArray {
+    private fun asCopy(layer: ByteArray, entry: String, random: Random, id: Long): ByteArray {
         var bytes = setVarint(layer, 1, random.nextLong())
         bytes = setVarint(bytes, 2, random.nextLong())
         val path = "kmm://path-rel/" + entry.replace("/", "%2F")
-        return edit(bytes, 9) { setBytes(it, 101, path.toByteArray(Charsets.UTF_8)) }
+        return edit(bytes, 9) {
+            val renamed = setBytes(it, 101, path.toByteArray(Charsets.UTF_8))
+            if (varint(renamed, 118) != null) setVarint(renamed, 118, id) else renamed
+        }
     }
 
     /**

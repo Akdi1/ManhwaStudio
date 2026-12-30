@@ -59,6 +59,9 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
     var picked by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
     var images by remember { mutableStateOf<List<PickedImage>>(emptyList()) }
     var startImage by remember { mutableIntStateOf(1) }
+    var rhythm by remember { mutableLongStateOf(0L) }
+    var length by remember { mutableStateOf(SyncLogic.Length.TEMPLATE) }
+    var minutes by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Int?>(null) }
     // The last removed image and its position, for one-step undo.
     var removed by remember { mutableStateOf<Pair<Int, PickedImage>?>(null) }
@@ -184,6 +187,7 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                 val previews = withContext(Dispatchers.IO) {
                     readThumbnails(resolver, uri, found.take(10).map { it.entry }.toSet())
                 }
+                rhythm = runCatching { KineMasterStyleEditor.rhythmMs(project) }.getOrDefault(0L)
                 templateAudio = runCatching {
                     KineMasterAudioLayerInspector.inspect(project).minByOrNull { it.timelineStartMs }?.assetEntry
                 }.getOrNull()
@@ -279,14 +283,22 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
             scope.launch {
                 try {
                     val narration = audio
-                    val exported = if (narration != null) images.take(used) else images
-                    val offsets = if (narration != null && timed) {
-                        SyncLogic.cues(boundaries, exported.size, duration).map { it.startMs }
-                    } else null
+                    val synced = if (narration != null && timed) listOf(0L) + boundaries else emptyList()
+                    val choice = if (narration == null && length == SyncLogic.Length.RECORDING) {
+                        SyncLogic.Length.TEMPLATE
+                    } else length
+                    // "Ends with the recording" keeps only the synced images.
+                    val exported = if (choice == SyncLogic.Length.RECORDING && synced.isNotEmpty()) {
+                        images.take(synced.size)
+                    } else images
+                    val plan = SyncLogic.plan(
+                        synced, exported.size, if (narration != null) duration else 0L, choice,
+                        ((minutes.toDoubleOrNull() ?: 0.0) * 60_000).toLong()
+                    )
                     withContext(Dispatchers.IO) {
                         ProjectEngine.replace(
                             context, resolver, source, destination, startImage - 1, exported,
-                            narration != null || removeAudio, narration, duration, offsets
+                            narration != null || removeAudio, narration, duration, plan.offsets, plan.durationMs
                         ) { progress = it }
                     }
                     status = "اكتمل المشروع. افتحه في KineMaster للمسات الأخيرة."
@@ -675,20 +687,39 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
 
             if (refs.isNotEmpty()) item {
                 Step("6. التصدير")
-                val exporting = if (audio != null) used else images.size
                 if (images.isEmpty()) {
                     Text("اختر صور الحلقة أولاً.", color = MaterialTheme.colorScheme.error)
                 } else {
-                    if (exporting < images.size) {
-                        Text(
-                            "المزامنة جزئية: ستُصدَّر أول $exporting صورة من ${images.size}، " +
-                                "وتبقى آخرها حتى نهاية التسجيل."
+                    Text("مدة الفيديو")
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            length == SyncLogic.Length.TEMPLATE, { length = SyncLogic.Length.TEMPLATE },
+                            { Text("حسب القالب") }
+                        )
+                        FilterChip(
+                            length == SyncLogic.Length.CUSTOM, { length = SyncLogic.Length.CUSTOM },
+                            { Text("أحددها") }
+                        )
+                        if (audio != null) FilterChip(
+                            length == SyncLogic.Length.RECORDING, { length = SyncLogic.Length.RECORDING },
+                            { Text("تنتهي مع التسجيل") }
                         )
                     }
-                    if (exporting < needed) {
-                        Text("الصور أقل من القالب: ينتهي الفيديو بعد آخر صورة جديدة.")
-                    } else if (exporting > needed) {
-                        Text("الصور أكثر من القالب بـ ${exporting - needed}: يتكرر أسلوب القالب.")
+                    when {
+                        length == SyncLogic.Length.CUSTOM -> OutlinedTextField(
+                            minutes, { text -> minutes = text.filter { it.isDigit() || it == '.' }.take(5) },
+                            label = { Text("المدة بالدقائق، مثلاً 25") }, singleLine = true
+                        )
+                        length == SyncLogic.Length.RECORDING && audio != null ->
+                            Text(if (timed) "تُصدَّر الصور المزامَنة فقط: $used." else "تتوزع كل الصور على التسجيل.")
+                        rhythm > 0 -> {
+                            val rest = images.size - if (audio != null && timed) used else 0
+                            val estimate = rhythm * rest + if (audio != null && timed) duration else 0L
+                            Text("تُصدَّر ${images.size} صورة — المدة التقريبية ${formatTime(estimate)}")
+                        }
                     }
                 }
                 Button(
