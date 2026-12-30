@@ -626,7 +626,12 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                         OutlinedButton(onClick = { rewind(5_000) }, enabled = !busy) { Text("رجوع 5 ث") }
                         OutlinedButton(onClick = { rewind(10_000) }, enabled = !busy) { Text("رجوع 10 ث") }
                     }
+                    images.getOrNull(boundaries.size)?.let { current ->
+                        Text("على الشاشة الآن: الصورة ${boundaries.size + 1}")
+                        AsyncImage(current.uri, null, Modifier.size(160.dp), contentScale = ContentScale.Fit)
+                    }
                     images.getOrNull(boundaries.size + 1)?.let { next ->
+                        Text("التالية: اضغط الزر عندما يحين وقتها")
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             AsyncImage(next.uri, null, Modifier.size(96.dp), contentScale = ContentScale.Fit)
                             Button(
@@ -643,6 +648,13 @@ fun EpisodeScreen(onOpenLongCut: () -> Unit) {
                     Text("اكتمل ${boundaries.size} من ${images.size - 1} انتقال")
                     if (syncStarted) {
                         TextButton(onClick = { resetSync() }, enabled = !busy) { Text("إلغاء المزامنة") }
+                    }
+                }
+                if (boundaries.isNotEmpty()) item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AsyncImage(images[0].uri, null, Modifier.size(40.dp), contentScale = ContentScale.Crop)
+                        Text("1: من البداية", Modifier.weight(1f).padding(horizontal = 8.dp))
+                        TextButton(onClick = { play(0L) }) { Text("سماع") }
                     }
                 }
                 itemsIndexed(boundaries) { index, time ->
